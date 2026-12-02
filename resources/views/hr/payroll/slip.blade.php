@@ -18,7 +18,7 @@
         <div class="card">
             <div class="card-body p-4 p-md-5">
                 <div class="text-center mb-4 pb-4 border-bottom">
-                    <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="height: 56px; object-fit: contain;" class="mb-2">
+                    <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="height: 58px; object-fit: contain;" class="mb-2">
                     <h4 class="fw-bold mb-1 text-dark">SENTOSA BANGUNAN</h4>
                     <p class="text-muted mb-0 small">Slip Gaji Karyawan</p>
                 </div>

@@ -65,4 +65,38 @@ class Product extends Model
         $out = (int) $this->stockLedgers()->where('type', 'out')->sum('qty');
         return $in - $out;
     }
+
+    /**
+     * Hasilkan kode barcode internal toko yang unik (format CODE128: SB000001).
+     */
+    public static function generateUniqueBarcode(?int $seedId = null): string
+    {
+        $counter = $seedId && $seedId > 0
+            ? $seedId
+            : ((int) self::withTrashed()->max('id')) + 1;
+
+        do {
+            $candidate = sprintf('SB%06d', $counter);
+            $exists = self::withTrashed()->where('barcode', $candidate)->exists();
+            $counter++;
+        } while ($exists);
+
+        return $candidate;
+    }
+
+    /**
+     * Pastikan produk memiliki barcode; bila kosong, buatkan dan simpan otomatis.
+     */
+    public function ensureBarcode(): string
+    {
+        $current = trim((string) ($this->barcode ?? ''));
+        if ($current !== '') {
+            return $current;
+        }
+
+        $this->barcode = self::generateUniqueBarcode($this->id);
+        $this->save();
+
+        return $this->barcode;
+    }
 }

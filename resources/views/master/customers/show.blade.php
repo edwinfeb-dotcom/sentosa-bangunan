@@ -32,9 +32,11 @@
                 <i class="ph ph-whatsapp-logo"></i> Follow-Up WA
             </a>
         @endif
+        @if(!auth()->user()->isSuperAdmin())
         <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#topUpDepositModal">
             <i class="ph ph-wallet"></i> Top Up Deposit
         </button>
+        @endif
         <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#debtModal">
             <i class="ph ph-hand-coins"></i> Catat / Lunasi Bon
         </button>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Report;
 
+use App\Exports\SalesReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Payment;
@@ -9,7 +10,7 @@ use App\Models\PublicOrder;
 use App\Models\SaleItem;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Maatwebsite\Excel\Facades\Excel;
 
 class SalesReportController extends Controller
 {
@@ -17,33 +18,21 @@ class SalesReportController extends Controller
     {
         $data = $this->buildReportData($request);
         $categories = Category::orderBy('name')->get();
+        $hideFinancialProfit = auth()->user()->isSuperAdmin();
 
-        return view('reports.sales.index', array_merge($data, compact('categories')));
+        return view('reports.sales.index', array_merge($data, compact('categories', 'hideFinancialProfit')));
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request)
     {
         $data = $this->buildReportData($request);
-        $filename = 'Laporan_Penjualan_' . $data['startDate'] . '_sd_' . $data['endDate'] . '.csv';
+        $hideProfit = auth()->user()->isSuperAdmin();
+        $filename = 'Laporan_Penjualan_' . $data['startDate'] . '_sd_' . $data['endDate'] . '.xlsx';
 
-        return response()->streamDownload(function () use ($data) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Produk', 'Kategori', 'Satuan', 'Qty Terjual', 'Omzet (Rp)', 'HPP Modal (Rp)', 'Laba Kotor (Rp)', 'Margin (%)']);
-            foreach ($data['byProduct'] as $row) {
-                fputcsv($out, [
-                    $row['product_name'],
-                    $row['category_name'],
-                    $row['unit'],
-                    $row['qty'],
-                    $row['omzet'],
-                    $row['hpp'],
-                    $row['profit'],
-                    $row['margin_pct'],
-                ]);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Excel::download(
+            new SalesReportExport($data['byProduct'], $data['summary'], $hideProfit),
+            $filename
+        );
     }
 
     private function buildReportData(Request $request): array

@@ -14,20 +14,27 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockLedger;
+use App\Models\StoreSetting;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Services\EscPosReceiptBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PosController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $session = CashSession::where('user_id', auth()->id())->where('status', 'open')->first();
         if (!$session) {
             return redirect()->route('pos.session.index')->with('error', 'Silakan buka sesi kasir terlebih dahulu.');
         }
+
+        if ($request->has('fullscreen')) {
+            session(['pos_fullscreen' => $request->boolean('fullscreen')]);
+        }
+        $isFullscreen = (bool) session('pos_fullscreen', false);
 
         $products = Product::select(['id', 'category_id', 'barcode', 'name', 'unit', 'image', 'selling_price', 'secondary_unit', 'secondary_ratio', 'secondary_price', 'stock_minimum'])
             ->with('category:id,name')
@@ -64,8 +71,10 @@ class PosController extends Controller
             ->take(15)
             ->get();
 
+        $storeSetting = StoreSetting::current();
+
         return view('pos.index', compact(
-            'products', 'categories', 'wallets', 'session',
+            'products', 'categories', 'wallets', 'session', 'isFullscreen', 'storeSetting',
             'idempotencyKey', 'cashSales', 'shiftPettyCashNet', 'expectedCash', 'employees', 'customers', 'recentSales'
         ));
     }
@@ -78,7 +87,7 @@ class PosController extends Controller
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.qty' => 'required|integer|min:1',
             'items.*.unit_type' => 'nullable|in:primary,secondary',
-            'payment_method' => 'required|in:cash,transfer,employee_debt,deposit,customer_debt',
+            'payment_method' => 'required|in:cash,transfer,qris,employee_debt,deposit,customer_debt',
             'paid_amount' => 'required|numeric|min:0',
             'manual_discount' => 'nullable|numeric|min:0',
             'discount_note' => 'nullable|string|max:120',
@@ -215,11 +224,10 @@ class PosController extends Controller
                 }
 
                 // Resolve wallet
-                $walletId = $request->wallet_id;
+                $walletId = $request->wallet_id ? (int) $request->wallet_id : null;
                 $nonCashMethods = ['employee_debt', 'deposit', 'customer_debt'];
-                if (!$walletId && !in_array($request->payment_method, $nonCashMethods, true)) {
-                    $walletType = $request->payment_method === 'transfer' ? 'bank' : 'cash';
-                    $walletId = Wallet::where('type', $walletType)->where('is_active', true)->value('id');
+                if (!in_array($request->payment_method, $nonCashMethods, true)) {
+                    $walletId = StoreSetting::current()->resolveWalletId($request->payment_method, $walletId);
                 }
 
                 $paidAmountRecorded = in_array($request->payment_method, $nonCashMethods, true)
@@ -272,7 +280,100 @@ class PosController extends Controller
     public function receipt(Sale $sale)
     {
         $sale->load(['items.product', 'payments.wallet', 'cashier', 'customer']);
-        return view('pos.receipt', compact('sale'));
+        $storeSetting = StoreSetting::current();
+        $thermalPreview = app(EscPosReceiptBuilder::class)->buildSaleReceipt($sale, $storeSetting);
+
+        return view('pos.receipt', compact('sale', 'storeSetting', 'thermalPreview'));
+    }
+
+    public function escpos(Request $request, Sale $sale, EscPosReceiptBuilder $builder)
+    {
+        $setting = StoreSetting::current();
+        $forceDrawer = $request->has('open_drawer') ? $request->boolean('open_drawer') : null;
+        $payload = $builder->buildSaleReceipt($sale, $setting, $forceDrawer);
+
+        return response()->json([
+            'status' => 'success',
+            'invoice' => $sale->invoice_number,
+            'mode' => $setting->thermal_print_mode,
+            'paper_width' => $setting->thermal_paper_width,
+            'baud_rate' => $setting->thermal_baud_rate,
+            'columns' => $payload['columns'],
+            'open_drawer' => $payload['open_drawer'],
+            'preview' => $payload['preview'],
+            'raw_base64' => base64_encode($payload['raw']),
+            'open_drawer_base64' => base64_encode(EscPosReceiptBuilder::buildOpenDrawerCommand()),
+        ]);
+    }
+
+    public function thermalPrint(Request $request, Sale $sale, EscPosReceiptBuilder $builder)
+    {
+        $setting = StoreSetting::current();
+        if (!$setting->thermal_enabled) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Fitur printer thermal sedang dinonaktifkan di Pengaturan Toko.',
+            ], 422);
+        }
+
+        $forceDrawer = $request->has('open_drawer') ? $request->boolean('open_drawer') : null;
+        $payload = $builder->buildSaleReceipt($sale, $setting, $forceDrawer);
+
+        if ($setting->thermal_print_mode === 'windows_share') {
+            $result = $builder->sendToWindowsShare($payload['raw'], $setting->thermal_printer_target);
+
+            return response()->json([
+                'status' => $result['ok'] ? 'success' : 'error',
+                'server_printed' => $result['ok'],
+                'mode' => $setting->thermal_print_mode,
+                'message' => $result['message'] . ($result['ok'] && $payload['open_drawer'] ? ' Laci uang ikut dibuka.' : ''),
+                'preview' => $payload['preview'],
+            ], $result['ok'] ? 200 : 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'server_printed' => false,
+            'mode' => $setting->thermal_print_mode,
+            'paper_width' => $setting->thermal_paper_width,
+            'baud_rate' => $setting->thermal_baud_rate,
+            'columns' => $payload['columns'],
+            'open_drawer' => $payload['open_drawer'],
+            'preview' => $payload['preview'],
+            'raw_base64' => base64_encode($payload['raw']),
+        ]);
+    }
+
+    public function openDrawer(EscPosReceiptBuilder $builder)
+    {
+        $setting = StoreSetting::current();
+        if (!$setting->thermal_enabled) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Fitur printer thermal sedang dinonaktifkan di Pengaturan Toko.',
+            ], 422);
+        }
+
+        $rawDrawer = EscPosReceiptBuilder::buildOpenDrawerCommand();
+
+        if ($setting->thermal_print_mode === 'windows_share') {
+            $result = $builder->sendToWindowsShare($rawDrawer, $setting->thermal_printer_target);
+
+            return response()->json([
+                'status' => $result['ok'] ? 'success' : 'error',
+                'server_printed' => $result['ok'],
+                'mode' => $setting->thermal_print_mode,
+                'message' => $result['ok'] ? 'Perintah buka laci uang berhasil dikirim ke printer.' : $result['message'],
+            ], $result['ok'] ? 200 : 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'server_printed' => false,
+            'mode' => $setting->thermal_print_mode,
+            'baud_rate' => $setting->thermal_baud_rate,
+            'raw_base64' => base64_encode($rawDrawer),
+        ]);
     }
 
     public function voidSale(Request $request, Sale $sale)
@@ -356,7 +457,7 @@ class PosController extends Controller
                         'amount' => $sale->total_amount,
                         'description' => "Batal / Retur Bon Struk {$sale->invoice_number}",
                     ]);
-                } elseif (in_array($payment->method, ['cash', 'transfer'], true)) {
+                } elseif (in_array($payment->method, ['cash', 'transfer', 'qris'], true)) {
                     CashLedger::create([
                         'user_id' => auth()->id(),
                         'wallet_id' => $payment->wallet_id ?: Wallet::where('is_active', true)->value('id'),

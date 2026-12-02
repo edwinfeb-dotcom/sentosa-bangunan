@@ -45,9 +45,10 @@
                         <div class="col-md-4 mb-3">
                             <label class="form-label fw-medium">Hak Akses (Role)</label>
                             <select class="form-select" name="role" required>
-                                <option value="admin" {{ old('role', $employee->role ?? '') == 'admin' ? 'selected' : '' }}>Admin / Kepala Toko</option>
+                                <option value="admin" {{ old('role', $employee->role ?? '') == 'admin' ? 'selected' : '' }}>Kepala Toko</option>
+                                <option value="super_admin" {{ old('role', $employee->role ?? '') == 'super_admin' ? 'selected' : '' }}>Super Admin (Tanpa Gaji &amp; Kas)</option>
                                 <option value="kasir" {{ old('role', $employee->role ?? '') == 'kasir' ? 'selected' : '' }}>Kasir</option>
-                                <option value="gudang" {{ old('role', $employee->role ?? '') == 'gudang' ? 'selected' : '' }}>Gudang</option>
+                                <option value="gudang" {{ old('role', $employee->role ?? '') == 'gudang' ? 'selected' : '' }}>Bagian Gudang</option>
                                 <option value="driver" {{ old('role', $employee->role ?? '') == 'driver' ? 'selected' : '' }}>Driver</option>
                                 <option value="karyawan" {{ old('role', $employee->role ?? '') == 'karyawan' ? 'selected' : '' }}>Karyawan Biasa</option>
                             </select>
@@ -106,6 +107,7 @@
                             <label class="form-label fw-medium">Tanggal Masuk</label>
                             <input type="date" class="form-control" name="join_date" value="{{ old('join_date', isset($employee) && $employee->join_date ? $employee->join_date->format('Y-m-d') : date('Y-m-d')) }}" required>
                         </div>
+                        @if(auth()->user()->isOwnerOrHead())
                         <div class="col-md-4 mb-3">
                             <label class="form-label fw-medium">Gaji Harian / Lembur (Rp)</label>
                             <input type="number" class="form-control" name="daily_salary" value="{{ old('daily_salary', $employee->daily_salary ?? 100000) }}" required>
@@ -123,6 +125,7 @@
                             <label class="form-label fw-medium">Diskon Karyawan (%)</label>
                             <input type="number" step="0.1" class="form-control" name="employee_discount" value="{{ old('employee_discount', $employee->employee_discount ?? 0) }}">
                         </div>
+                        @endif
                     </div>
 
                     <hr class="mb-4">

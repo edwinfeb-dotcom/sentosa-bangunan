@@ -94,7 +94,7 @@ class ProjectsImport
 
         $nameCol = null;
         foreach ($norm as $i => $cell) {
-            if (in_array($cell, ['NAMA', 'NAMA PROYEK', 'PROYEK'], true)) {
+            if (in_array($cell, ['NAMA', 'NAMA PROYEK', 'PROYEK', 'PROJECT', 'NAMA PROJECT', 'PEKERJAAN'], true)) {
                 $nameCol = $i;
                 break;
             }
@@ -114,9 +114,9 @@ class ProjectsImport
 
         return [
             'name' => $nameCol,
-            'source' => $find(['SUMBER', 'KONTRAKTOR']),
-            'depo' => $find(['DEPO', 'PAGU', 'BUDGET', 'ANGGARAN']),
-            'debet' => $find(['DEBET', 'REALISASI']),
+            'source' => $find(['SUMBER', 'KONTRAKTOR', 'KLIEN', 'PEMILIK', 'CUSTOMER', 'PELANGGAN']),
+            'depo' => $find(['DEPO', 'PAGU', 'BUDGET', 'ANGGARAN', 'NILAI KONTRAK', 'ESTIMASI']),
+            'debet' => $find(['DEBET', 'REALISASI', 'TERPAKAI', 'PENGELUARAN']),
             'saldo' => $find(['SALDO', 'SISA']),
         ];
     }

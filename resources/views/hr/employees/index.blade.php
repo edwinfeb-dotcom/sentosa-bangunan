@@ -6,9 +6,14 @@
 <div class="page-header">
     <div>
         <h2 class="page-title">Management Karyawan</h2>
-        <p class="page-subtitle">Kelola identitas, foto, gaji harian, dan status kepegawaian.</p>
+        <p class="page-subtitle">
+            Kelola identitas, foto, jabatan, dan status kepegawaian staf internal toko{{ auth()->user()->isOwnerOrHead() ? ' (termasuk gaji)' : '' }}.
+        </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('master.online-users.index') }}" class="btn btn-light border">
+            <i class="ph ph-user-circle text-primary"></i> User Pembeli Online
+        </a>
         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importEmployeesModal">
             <i class="ph ph-upload-simple"></i> Import Excel / Laporan Harian
         </button>
@@ -52,7 +57,7 @@
                             </div>
                         </td>
                         <td class="text-capitalize">{{ $emp->employee_category }}</td>
-                        <td class="text-capitalize">{{ $emp->role }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ \App\Models\User::roleLabel($emp->role) }}</span></td>
                         <td>{{ $emp->phone ?? '-' }}</td>
                         <td>{{ $emp->join_date ? $emp->join_date->format('d/m/Y') : '-' }}</td>
                         <td>

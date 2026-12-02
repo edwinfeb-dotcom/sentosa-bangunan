@@ -73,7 +73,7 @@
 <div class="row g-4 align-items-stretch">
     <div class="col-lg-5 qr-poster-col">
         <div class="qr-poster-sheet text-center h-100 d-flex flex-column align-items-center justify-content-center shadow-sm">
-            <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="height: 56px; object-fit: contain;" class="mb-2">
+            <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="height: 58px; object-fit: contain;" class="mb-2">
             <h4 class="fw-bold text-dark mb-0">SENTOSA BANGUNAN</h4>
             <div class="text-uppercase fw-bold text-primary small mb-3" style="letter-spacing: 0.08em;">
                 Scan QR Absensi Karyawan

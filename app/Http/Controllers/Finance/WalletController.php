@@ -64,6 +64,22 @@ class WalletController extends Controller
         return back()->with('success', 'Data dompet berhasil diperbarui.');
     }
 
+    public function destroy(Wallet $wallet)
+    {
+        if ($wallet->type === 'cash' && Wallet::where('type', 'cash')->count() <= 1) {
+            return back()->with('error', 'Minimal harus ada 1 dompet Tunai (Cash) aktif untuk transaksi kasir.');
+        }
+
+        if ($wallet->cashLedgers()->exists()) {
+            return back()->with('error', 'Rekening ini sudah memiliki riwayat transaksi kas sehingga tidak dapat dihapus. Silakan nonaktifkan melalui Edit / Nonaktifkan.');
+        }
+
+        \App\Models\StoreSetting::where('qris_wallet_id', $wallet->id)->update(['qris_wallet_id' => null]);
+        $wallet->delete();
+
+        return back()->with('success', 'Rekening / dompet yang tidak terpakai berhasil dihapus.');
+    }
+
     public function transfer(Request $request)
     {
         $request->validate([

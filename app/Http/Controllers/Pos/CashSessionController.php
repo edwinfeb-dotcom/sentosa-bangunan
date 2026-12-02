@@ -36,7 +36,17 @@ class CashSessionController extends Controller
             'status' => 'open',
         ]);
 
+        $useFullscreen = $request->has('fullscreen_mode') ? $request->boolean('fullscreen_mode') : true;
+        session(['pos_fullscreen' => $useFullscreen]);
+
         return redirect()->route('pos.index')->with('success', 'Sesi Kasir berhasil dibuka. Selamat bekerja!');
+    }
+
+    public function exitFullscreen()
+    {
+        session()->forget('pos_fullscreen');
+
+        return redirect()->route('dashboard');
     }
 
         public function close(Request $request)
@@ -78,6 +88,8 @@ class CashSessionController extends Controller
             'difference' => $difference,
             'status' => 'closed',
         ]);
+
+        session()->forget('pos_fullscreen');
 
         return redirect()->route('dashboard')->with('success', 'Kasir berhasil ditutup. Selisih: Rp ' . number_format($difference, 0, ',', '.'));
     }

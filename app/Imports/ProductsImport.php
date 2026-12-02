@@ -96,9 +96,52 @@ class ProductsImport implements ToArray
                 'suppliers' => $this->handleSupplierRow($rawRow, $colMap),
                 'owner_master' => $this->handleOwnerMasterRow($rawRow, $colMap),
                 'owner_template' => $this->handleOwnerTemplateRow($rawRow, $colMap),
-                'concise' => $this->handleConciseRow($rawRow, $colMap),
+                'concise', 'flexible' => $this->handleConciseRow($rawRow, $colMap),
                 default => null,
             };
+        }
+    }
+
+    /**
+     * Import 1 sheet menggunakan peta kolom kustom pilihan pengguna (Smart Mapper untuk file Excel/Makro bebas).
+     *
+     * @param  array<int, array<int, mixed>>  $rows
+     * @param  array<string, int|string|null>  $customMap
+     */
+    public function importMappedSheet(array $rows, int $headerRowIndex, array $customMap): void
+    {
+        $this->bootstrapLookupMaps();
+
+        $fields = [
+            'name', 'category', 'category_code', 'barcode', 'unit',
+            'purchase_price', 'margin_code', 'selling_price', 'min_stock',
+            'max_stock', 'stock', 'warehouse', 'rack', 'supplier',
+            'unit_2', 'ratio_2', 'margin_2', 'price_2', 'description',
+        ];
+
+        $map = [];
+        foreach ($fields as $f) {
+            $val = $customMap[$f] ?? null;
+            $map[$f] = ($val !== null && $val !== '') ? (int) $val : null;
+        }
+
+        if ($map['name'] === null) {
+            return;
+        }
+
+        $headerWord = isset($rows[$headerRowIndex][$map['name']])
+            ? trim((string) $rows[$headerRowIndex][$map['name']])
+            : '';
+
+        foreach (array_slice($rows, $headerRowIndex + 1) as $row) {
+            if (!is_array($row) || $this->isBlankRow($row)) {
+                continue;
+            }
+            $nameVal = trim((string) ($row[$map['name']] ?? ''));
+            if ($nameVal === '' || ($headerWord !== '' && mb_strtolower($nameVal) === mb_strtolower($headerWord))) {
+                continue;
+            }
+            $this->handleConciseRow($row, $map);
         }
     }
 
@@ -261,6 +304,44 @@ class ProductsImport implements ToArray
             ];
         }
 
+        // 6. Deteksi Fleksibel Excel / Makro Custom (berbagai sinonim header umum toko bangunan)
+        $flexNameIdx = $this->findColumn($normalized, [
+            'NAMA ITEM', 'NAMA MERK', 'PRODUK', 'BARANG', 'PRODUCT', 'PRODUCT NAME',
+            'JENIS BARANG', 'URAIAN', 'DESKRIPSI BARANG', 'NAMA MATERIAL', 'MATERIAL',
+        ]);
+        if ($flexNameIdx !== null) {
+            $flexPurchase = $this->findColumn($normalized, ['HARGA MODAL', 'MODAL', 'HARGA POKOK', 'HPP', 'HARGA BELI', 'BELI', 'MODAL SATUAN']);
+            $flexSelling = $this->findColumn($normalized, ['HARGA JUAL', 'JUAL', 'HARGA', 'HARGA TOKO', 'HARGA RETAIL', 'HARGA UMUM', 'PRICE']);
+            $flexStock = $this->findColumn($normalized, ['STOK', 'STOK AKHIR', 'STOK AWAL', 'SALDO STOK', 'SISA STOK', 'QTY', 'JUMLAH']);
+            $flexCat = $this->findColumn($normalized, ['KATEGORI', 'KELOMPOK', 'GOLONGAN', 'GROUP', 'CATEGORY']);
+            if ($flexPurchase !== null || $flexSelling !== null || $flexStock !== null || $flexCat !== null) {
+                return [
+                    'mode' => 'flexible',
+                    'map' => [
+                        'name' => $flexNameIdx,
+                        'category' => $flexCat,
+                        'category_code' => $this->findColumn($normalized, ['KODE KATEGORI', 'ID KATEGORI', 'KTG']),
+                        'barcode' => $this->findColumn($normalized, ['BARCODE', 'KODE BARANG', 'KODE ITEM', 'SKU', 'PLU', 'KODE']),
+                        'unit' => $this->findColumn($normalized, ['SATUAN', 'UNIT', 'UOM']),
+                        'purchase_price' => $flexPurchase,
+                        'margin_code' => $this->findColumn($normalized, ['KODE MARGIN', 'RUMUS', 'MARGIN']),
+                        'selling_price' => $flexSelling,
+                        'min_stock' => $this->findColumn($normalized, ['MIN STOK', 'MINIMAL STOK', 'MIN']),
+                        'max_stock' => $this->findColumn($normalized, ['MAX STOK', 'MAKSIMAL STOK', 'MAX']),
+                        'stock' => $flexStock,
+                        'warehouse' => $this->findColumn($normalized, ['GUDANG', 'WAREHOUSE']),
+                        'rack' => $this->findColumn($normalized, ['RAK', 'LOKASI RAK', 'LOKASI']),
+                        'supplier' => $this->findColumn($normalized, ['SUPPLIER', 'SUPLAYER', 'PEMASOK', 'DISTRIBUTOR']),
+                        'unit_2' => $this->findColumn($normalized, ['SATUAN ECER', 'SATUAN 2', 'M ECER']),
+                        'ratio_2' => $this->findColumn($normalized, ['RASIO ECER', 'RASIO', 'ISI']),
+                        'margin_2' => null,
+                        'price_2' => $this->findColumn($normalized, ['HARGA ECER', 'J ECER', 'HARGA 2']),
+                        'description' => $this->findColumn($normalized, ['DESKRIPSI', 'KETERANGAN', 'CATATAN']),
+                    ],
+                ];
+            }
+        }
+
         return null;
     }
 
@@ -269,6 +350,11 @@ class ProductsImport implements ToArray
         $rawCode = trim((string) ($row[$map['code']] ?? ''));
         $rawName = trim((string) ($row[$map['name']] ?? ''));
         if ($rawName === '' || !preg_match('/^[0-9]{1,3}$/', $rawCode)) {
+            return;
+        }
+
+        // Jangan masukkan baris tabel kode margin (mis. K5, K7,5, K40, K300) sebagai nama kategori
+        if (preg_match('/^K\s*[0-9]+([.,][0-9]+)?$/i', $rawName)) {
             return;
         }
 
@@ -539,6 +625,7 @@ class ProductsImport implements ToArray
             ], fn ($v) => $v !== null || in_array($v, [0, 0.0], true));
 
             $product->update($payload);
+            $product->ensureBarcode();
             $this->updatedCount++;
         } else {
             if (($attributes['category_id'] ?? null) === null) {
@@ -552,6 +639,7 @@ class ProductsImport implements ToArray
                 'stock_minimum' => 0,
                 'stock_maximum' => 0,
             ], array_filter($attributes, fn ($v) => $v !== null), ['barcode' => $barcode]));
+            $product->ensureBarcode();
             $this->createdCount++;
             $this->productsById[$product->id] = $product;
             $this->stockByProductId[$product->id] = 0;

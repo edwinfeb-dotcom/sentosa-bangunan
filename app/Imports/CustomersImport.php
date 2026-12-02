@@ -136,18 +136,21 @@ class CustomersImport
             $normalized[$i] = strtoupper(trim(preg_replace('/\s+/', ' ', (string) $v)));
         }
 
-        $nameCol = $this->findCol($normalized, ['NAMA PELANGGAN', 'NAMA_PELANGGAN', 'NAMA']);
+        $nameCol = $this->findCol($normalized, [
+            'NAMA PELANGGAN', 'NAMA_PELANGGAN', 'PELANGGAN', 'CUSTOMER', 'PEMBELI',
+            'NAMA TOKO', 'TOKO / PEMBELI', 'KLIEN', 'CLIENT', 'NAMA',
+        ]);
         if ($nameCol === null) {
             return null;
         }
 
         return [
             'name' => $nameCol,
-            'address' => $this->findCol($normalized, ['ALAMAT', 'ADDRESS']),
-            'phone' => $this->findCol($normalized, ['NOMOR HP', 'NO HP', 'HP', 'TELEPON', 'NO WA', 'PHONE']),
-            'total_spent' => $this->findCol($normalized, ['TOTAL BELANJA', 'TOTAL_BELANJA']),
-            'deposit' => $this->findCol($normalized, ['DEPOSIT', 'SALDO DEPOSIT']),
-            'bon' => $this->findCol($normalized, ['SISA BON', 'BON', 'PIUTANG', 'HUTANG']),
+            'address' => $this->findCol($normalized, ['ALAMAT', 'ADDRESS', 'LOKASI']),
+            'phone' => $this->findCol($normalized, ['NOMOR HP', 'NO HP', 'HP', 'TELEPON', 'NO TLP', 'NO TELP', 'NO WA', 'WHATSAPP', 'WA', 'PHONE']),
+            'total_spent' => $this->findCol($normalized, ['TOTAL BELANJA', 'TOTAL_BELANJA', 'OMZET', 'TOTAL TRANSAKSI']),
+            'deposit' => $this->findCol($normalized, ['DEPOSIT', 'SALDO DEPOSIT', 'DEPO', 'UANG MUKA']),
+            'bon' => $this->findCol($normalized, ['SISA BON', 'SALDO BON', 'BON', 'PIUTANG', 'HUTANG', 'TAGIHAN', 'SISA TAGIHAN', 'DEBET']),
         ];
     }
 

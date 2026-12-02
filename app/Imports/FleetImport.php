@@ -61,15 +61,18 @@ class FleetImport
         foreach ($rows as $row) {
             $norm = array_map(fn ($v) => strtoupper(trim(preg_replace('/\s+/', ' ', (string) $v))), $row);
 
-            if ($originCol === null) {
+            if ($originCol === null && $destCol === null) {
                 foreach ($norm as $idx => $val) {
-                    if ($val === 'ASAL') $originCol = $idx;
-                    if ($val === 'TUJUAN') $destCol = $idx;
-                    if (str_contains($val, '4 KUBIK')) $rate4Col = $idx;
-                    if (str_contains($val, '6 KUBIK')) $rate6Col = $idx;
-                    if ($val === 'KETERANGAN') $notesCol = $idx;
+                    if (in_array($val, ['ASAL', 'DARI', 'TITIK ASAL'], true)) $originCol = $idx;
+                    if (in_array($val, ['TUJUAN', 'RUTE', 'LOKASI', 'TUJUAN KIRIM', 'KE'], true)) $destCol = $idx;
+                    if (str_contains($val, '4 KUBIK') || in_array($val, ['TARIF 4', 'ONGKOS 4'], true)) $rate4Col = $idx;
+                    if (str_contains($val, '6 KUBIK') || in_array($val, ['TARIF 6', 'ONGKOS 6'], true)) $rate6Col = $idx;
+                    if (in_array($val, ['ONGKOS', 'TARIF', 'BIAYA', 'HARGA'], true) && $rate4Col === null) $rate4Col = $idx;
+                    if (in_array($val, ['KETERANGAN', 'CATATAN', 'KET'], true)) $notesCol = $idx;
                 }
-                continue;
+                if ($originCol !== null || $destCol !== null) {
+                    continue;
+                }
             }
 
             // Pada sheet HARGA Pak Nelson, baris sub-header punya "4 KUBIK" dan "6 KUBIK"
@@ -81,8 +84,9 @@ class FleetImport
                 }
             }
 
-            $origin = trim((string) ($row[$originCol] ?? ''));
-            $dest = trim((string) ($row[$destCol ?? ($originCol + 1)] ?? ''));
+            $origin = $originCol !== null ? trim((string) ($row[$originCol] ?? '')) : '';
+            $fallbackDestIdx = $destCol ?? ($originCol !== null ? $originCol + 1 : 0);
+            $dest = trim((string) ($row[$fallbackDestIdx] ?? ''));
             if ($origin !== '' && !str_starts_with(strtoupper($origin), 'ASAL')) {
                 $lastOrigin = $origin;
             }

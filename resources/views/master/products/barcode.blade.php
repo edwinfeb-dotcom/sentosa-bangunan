@@ -35,6 +35,24 @@
                 <button type="button" id="printBarcodeBtn" onclick="window.print()" class="btn btn-primary w-100 mt-3 d-flex justify-content-center align-items-center gap-2" disabled>
                     <i class="ph ph-printer"></i> Cetak Sekarang
                 </button>
+
+                @if(($missingBarcodeCount ?? 0) > 0)
+                <hr class="my-3">
+                <div class="p-3 rounded-3 border bg-light">
+                    <div class="small fw-bold text-dark mb-1">
+                        <i class="ph ph-magic-wand text-accent me-1"></i>{{ $missingBarcodeCount }} Produk Belum Punya Barcode
+                    </div>
+                    <div class="text-muted mb-2" style="font-size: 0.75rem;">
+                        Klik tombol di bawah untuk membuatkan kode barcode otomatis (<code>SB000xxx</code>) bagi seluruh produk lama sekaligus.
+                    </div>
+                    <form action="{{ route('master.products.barcode.generate') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn btn-dark btn-sm w-100">
+                            <i class="ph ph-sparkle"></i> Generate Semua Barcode Kosong ({{ $missingBarcodeCount }})
+                        </button>
+                    </form>
+                </div>
+                @endif
             </div>
         </div>
     </div>
@@ -123,10 +141,50 @@
             if (printBtn) printBtn.disabled = true;
             const editBase = @json(url('master/products'));
             const alertBox = document.createElement('div');
-            alertBox.className = 'alert alert-warning border-0 text-center my-3 w-100';
-            alertBox.innerHTML = `Produk <strong></strong> belum memiliki kode barcode. <a href="${editBase}/${productId}/edit" class="alert-link">Isi barcode di Edit Produk</a> terlebih dahulu.`;
+            alertBox.className = 'alert alert-warning border-0 text-center my-3 w-100 p-4';
+            alertBox.innerHTML = `
+                <div class="mb-2">Produk <strong></strong> belum memiliki kode barcode.</div>
+                <div class="d-flex justify-content-center flex-wrap gap-2">
+                    <button type="button" id="btn-auto-barcode-single" class="btn btn-dark btn-sm">
+                        <i class="ph ph-sparkle"></i> Buat Barcode Otomatis Sekarang
+                    </button>
+                    <a href="${editBase}/${productId}/edit" class="btn btn-light border btn-sm">Isi Manual di Edit Produk</a>
+                </div>
+            `;
             alertBox.querySelector('strong').textContent = productName;
             printArea.appendChild(alertBox);
+
+            alertBox.querySelector('#btn-auto-barcode-single')?.addEventListener('click', async function () {
+                const btn = this;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="ph ph-spinner"></i> Membuat Barcode...';
+                try {
+                    const res = await fetch(@json(route('master.products.barcode.generate')), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        },
+                        body: JSON.stringify({ product_id: productId }),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.barcode) {
+                        selectedOption.value = data.barcode;
+                        selectedOption.textContent = `${productName} (${data.barcode})`;
+                        if (window.sbToast) window.sbToast(data.message || ('Barcode ' + data.barcode + ' berhasil dibuat!'), 'success');
+                        window.updatePreview();
+                    } else {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="ph ph-sparkle"></i> Buat Barcode Otomatis Sekarang';
+                        if (window.sbToast) window.sbToast(data.message || 'Gagal membuat barcode otomatis.', 'error');
+                    }
+                } catch (err) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="ph ph-sparkle"></i> Buat Barcode Otomatis Sekarang';
+                    if (window.sbToast) window.sbToast('Terjadi kesalahan koneksi saat membuat barcode.', 'error');
+                }
+            });
             return;
         }
 

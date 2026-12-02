@@ -176,51 +176,168 @@
 
 <!-- Modal Import -->
 <div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Import Data Produk dari Excel</h5>
+                <h5 class="modal-title fw-bold">Import Data Produk dari Excel / Makro (.xlsx, .xlsm, .xls, .csv)</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form action="{{ route('master.products.import') }}" method="POST" enctype="multipart/form-data">
-                @csrf
-                <div class="modal-body p-4">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 rounded bg-light border mb-3">
-                        <div>
-                            <div class="fw-bold text-dark small">1. Download Template Resmi (Model Owner)</div>
-                            <div class="text-muted small">Berisi format 19 kolom standar Owner (ID Kategori, Harga Beli, Rak, Supplier, Stok, Multi-Satuan &amp; Kode Margin).</div>
+            <div class="modal-body p-4">
+                <ul class="nav nav-pills mb-3 gap-2" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-auto-import-btn" data-bs-toggle="pill" data-bs-target="#tab-auto-import" type="button" role="tab">
+                            <i class="ph ph-magic-wand me-1"></i> Auto-Deteksi / Template Cepat
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-custom-mapper-btn" data-bs-toggle="pill" data-bs-target="#tab-custom-mapper" type="button" role="tab">
+                            <i class="ph ph-sliders-horizontal me-1"></i> Mapping Kolom Bebas (Excel / Makro Custom)
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Tab 1: Auto Deteksi & Template -->
+                    <div class="tab-pane fade show active" id="tab-auto-import" role="tabpanel">
+                        <form action="{{ route('master.products.import') }}" method="POST" enctype="multipart/form-data">
+                            @csrf
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 rounded bg-light border mb-3">
+                                <div>
+                                    <div class="fw-bold text-dark small">1. Download Template Resmi (Opsional)</div>
+                                    <div class="text-muted small">Berisi format 19 kolom standar Owner (ID Kategori, Harga Beli, Rak, Supplier, Stok, Multi-Satuan &amp; Kode Margin).</div>
+                                </div>
+                                <a href="{{ route('master.products.template') }}" class="btn btn-sm btn-success">
+                                    <i class="ph ph-download-simple"></i> Download Template (.xlsx)
+                                </a>
+                            </div>
+
+                            <div class="alert alert-info border-0 small mb-3">
+                                <div class="fw-bold mb-1">Sistem Otomatis Mengenali Berbagai Format Excel / Makro (`.xlsm` / `.xlsx`):</div>
+                                <ul class="mb-0 ps-3">
+                                    <li><strong>Template Owner &amp; File Makro (`.xlsm`):</strong> Langsung membaca data kategori, supplier, barang, modal, rumus margin, eceran, dan stok.</li>
+                                    <li><strong>Header Bebas Umum:</strong> Kolom seperti <code>Nama Barang / Item</code>, <code>SKU / Barcode</code>, <code>Modal / HPP</code>, <code>Harga Jual</code>, <code>Qty / Stok</code> dikenali otomatis.</li>
+                                    <li><em>Jika nama kolom di file Excel buatan Owner benar-benar berbeda, gunakan tab <strong>Mapping Kolom Bebas</strong> di sebelah agar tidak perlu ubah format Excel sama sekali.</em></li>
+                                </ul>
+                            </div>
+
+                            <label for="file" class="form-label">2. Pilih File Excel / Makro / CSV (.xlsx, .xlsm, .xls, .csv — Maks 25MB)</label>
+                            <input type="file" class="form-control mb-3" id="file" name="file" accept=".xlsx, .xls, .xlsm, .csv" required>
+
+                            <div class="form-check mb-4">
+                                <input class="form-check-input" type="checkbox" name="ignore_template_sheet" value="1" id="ignoreTemplateSheet">
+                                <label class="form-check-label small" for="ignoreTemplateSheet">
+                                    Hanya baca sheet <code>kategori</code> &amp; <code>BARANG</code> (centang jika memakai file <strong>UPDATE HARGA BARANG</strong> milik Owner agar baris contoh di sheet <code>Template Import</code> tidak ikut masuk)
+                                </label>
+                            </div>
+
+                            <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="ph ph-upload-simple"></i> Upload &amp; Import Sekarang
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Tab 2: Smart Custom Column Mapper -->
+                    <div class="tab-pane fade" id="tab-custom-mapper" role="tabpanel" x-data="smartProductMapper()">
+                        <div class="alert alert-light border small mb-3">
+                            <strong>Tanpa perlu mengikuti template!</strong> Upload file <code>.xlsm</code> / <code>.xlsx</code> buatan Owner langsung ke sini, pilih Sheet &amp; baris judul kolomnya, lalu pasangkan kolom ke data sistem. <em>(Pastikan file Excel sudah di-Save agar nilai hasil rumus/makro ikut tersimpan.)</em>
                         </div>
-                        <a href="{{ route('master.products.template') }}" class="btn btn-sm btn-success">
-                            <i class="ph ph-download-simple"></i> Download Template (.xlsx)
-                        </a>
-                    </div>
 
-                    <div class="alert alert-info border-0 small mb-3">
-                        <div class="fw-bold mb-1">Sekali Upload Bisa Memasukkan Semua Data (Produk + Harga + Stok + Foto):</div>
-                        <ul class="mb-0 ps-3">
-                            <li><strong>Template Owner (19 Kolom):</strong> Kolom <code>ID Kategori Angka</code> (01–16), <code>Nama Barang</code>, <code>Harga Beli</code>, <code>Stok Awal</code>, <code>Kode Margin 1</code> (cth: <code>K50</code>), <code>Satuan 2</code>, dll.</li>
-                            <li><strong>Template Lengkap (Kode, Nama, Harga, Stok &amp; Foto):</strong> Kolom <code>kode_barang</code>, <code>nama_produk</code>, <code>kategori</code>, <code>satuan</code>, <code>harga_beli</code>, <code>harga_jual</code>, <code>stok</code>, <code>minimal_stok</code>, dan foto tertanam.</li>
-                            <li><strong>Master Data Owner (.xlsx / .csv) &amp; Export ERP:</strong> Langsung dikenali otomatis tanpa duplikasi data.</li>
-                        </ul>
-                    </div>
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold mb-1">1. Pilih File Excel / Makro Owner (.xlsm / .xlsx / .xls / .csv)</label>
+                                <input type="file" class="form-control" x-ref="mapperFile" accept=".xlsx,.xls,.xlsm,.csv">
+                            </div>
+                            <div class="col-md-4">
+                                <button type="button" class="btn btn-dark w-100" @click="inspectFile()" :disabled="loading">
+                                    <i class="ph ph-magnifying-glass"></i>
+                                    <span x-text="loading ? 'Membaca File...' : 'Analisa Isi & Kolom Excel'"></span>
+                                </button>
+                            </div>
+                        </div>
 
-                    <label for="file" class="form-label">2. Pilih File Excel / CSV (.xlsx, .xls, .xlsm, .csv — Maks 25MB)</label>
-                    <input type="file" class="form-control mb-3" id="file" name="file" accept=".xlsx, .xls, .xlsm, .csv" required>
+                        <div x-show="errorMsg" class="alert alert-danger py-2 small" x-text="errorMsg"></div>
 
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="ignore_template_sheet" value="1" id="ignoreTemplateSheet">
-                        <label class="form-check-label small" for="ignoreTemplateSheet">
-                            Hanya baca sheet <code>kategori</code> &amp; <code>BARANG</code> (centang jika memakai file <strong>UPDATE HARGA BARANG</strong> milik Owner agar baris contoh di sheet <code>Template Import</code> tidak ikut masuk)
-                        </label>
+                        <template x-if="token && sheets.length > 0">
+                            <form action="{{ route('master.products.import.custom') }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="token" :value="token">
+
+                                <div class="row g-3 mb-3 p-3 rounded border bg-light">
+                                    <div class="col-md-5">
+                                        <label class="form-label small fw-bold mb-1">2. Pilih Nama Sheet</label>
+                                        <select name="sheet_name" class="form-select form-select-sm" x-model="selectedSheetName" @change="onSheetChange()">
+                                            <template x-for="s in sheets" :key="s.name">
+                                                <option :value="s.name" x-text="s.name + ' (' + s.total_rows + ' baris)'"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <label class="form-label small fw-bold mb-1">3. Pilih Baris Judul Kolom (Header)</label>
+                                        <select name="header_row_index" class="form-select form-select-sm" x-model.number="headerRowIdx" @change="autoGuessMapping()">
+                                            <template x-for="(row, rIdx) in currentSheetRows" :key="rIdx">
+                                                <option :value="rIdx" x-text="'Baris ' + (rIdx + 1) + ': ' + row.filter(Boolean).slice(0, 6).join(' | ')"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <div class="fw-bold small mb-2">4. Pasangkan Kolom Excel ke Data Produk Sistem:</div>
+                                    <div class="row g-2">
+                                        <template x-for="field in targetFields" :key="field.key">
+                                            <div class="col-6 col-md-4 col-lg-3">
+                                                <label class="form-label mb-1" style="font-size: 0.74rem;" :class="field.required ? 'fw-bold text-danger' : 'text-muted'">
+                                                    <span x-text="field.label"></span>
+                                                </label>
+                                                <select :name="'map[' + field.key + ']'" class="form-select form-select-sm" x-model="mapping[field.key]" :required="field.required">
+                                                    <option value="">— Abaikan —</option>
+                                                    <template x-for="col in currentHeaderColumns" :key="col.idx">
+                                                        <option :value="col.idx" x-text="col.label"></option>
+                                                    </template>
+                                                </select>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3" x-show="previewDataRows.length > 0">
+                                    <div class="small fw-semibold text-muted mb-1">Pratinjau 5 Baris Data Pertama (di bawah baris header):</div>
+                                    <div class="table-responsive border rounded" style="max-height: 190px;">
+                                        <table class="table table-sm table-bordered mb-0" style="font-size: 0.75rem;">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <template x-for="col in currentHeaderColumns" :key="'h-' + col.idx">
+                                                        <th class="text-nowrap" x-text="col.label"></th>
+                                                    </template>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <template x-for="(row, idx) in previewDataRows" :key="'r-' + idx">
+                                                    <tr>
+                                                        <template x-for="col in currentHeaderColumns" :key="'c-' + idx + '-' + col.idx">
+                                                            <td class="text-nowrap" x-text="row[col.idx] ?? ''"></td>
+                                                        </template>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
+                                    <button type="submit" class="btn btn-primary" :disabled="mapping.name === ''">
+                                        <i class="ph ph-check-circle"></i> Import Data Sesuai Mapping Ini
+                                    </button>
+                                </div>
+                            </form>
+                        </template>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="ph ph-upload-simple"></i> Upload & Import Sekarang
-                    </button>
-                </div>
-            </form>
+            </div>
         </div>
     </div>
 </div>
@@ -344,6 +461,129 @@ document.getElementById('batch_images_input')?.addEventListener('change', functi
     const sample = files.slice(0, 5).map(f => f.name).join(', ');
     box.innerHTML = `<span class="badge bg-success bg-opacity-10 text-success">${files.length} foto dipilih</span> <span class="ms-1">Contoh: ${sample}${files.length > 5 ? ', ...' : ''}</span>`;
 });
+
+function smartProductMapper() {
+    return {
+        loading: false,
+        errorMsg: '',
+        token: '',
+        sheets: [],
+        selectedSheetName: '',
+        headerRowIdx: 0,
+        targetFields: [
+            { key: 'name', label: 'Nama Produk (Wajib)', required: true, hints: ['nama', 'item', 'barang', 'produk', 'uraian', 'product', 'material'] },
+            { key: 'category', label: 'Kategori', required: false, hints: ['kategori', 'ktg', 'kelompok', 'golongan', 'category'] },
+            { key: 'barcode', label: 'Barcode / Kode Barang', required: false, hints: ['barcode', 'sku', 'plu', 'kode barang', 'kode item', 'kode'] },
+            { key: 'unit', label: 'Satuan Utama', required: false, hints: ['satuan', 'unit', 'uom'] },
+            { key: 'purchase_price', label: 'Harga Beli / Modal', required: false, hints: ['modal', 'beli', 'hpp', 'pokok'] },
+            { key: 'margin_code', label: 'Kode Margin (K5/K10)', required: false, hints: ['margin', 'rumus'] },
+            { key: 'selling_price', label: 'Harga Jual', required: false, hints: ['jual', 'price', 'harga toko', 'bandrol', 'retail'] },
+            { key: 'stock', label: 'Stok Awal / Terkini', required: false, hints: ['stok', 'stock', 'qty', 'jumlah', 'saldo'] },
+            { key: 'min_stock', label: 'Min Stok', required: false, hints: ['min'] },
+            { key: 'supplier', label: 'Supplier', required: false, hints: ['supplier', 'suplayer', 'pemasok', 'distributor'] },
+            { key: 'rack', label: 'Rak / Lokasi', required: false, hints: ['rak', 'lokasi'] },
+            { key: 'description', label: 'Deskripsi / Catatan', required: false, hints: ['deskripsi', 'keterangan', 'catatan', 'ket'] },
+        ],
+        mapping: {
+            name: '', category: '', barcode: '', unit: '', purchase_price: '',
+            margin_code: '', selling_price: '', stock: '', min_stock: '',
+            supplier: '', rack: '', description: ''
+        },
+        colLetter(idx) {
+            let n = idx + 1, s = '';
+            while (n > 0) {
+                const rem = (n - 1) % 26;
+                s = String.fromCharCode(65 + rem) + s;
+                n = Math.floor((n - 1) / 26);
+            }
+            return s;
+        },
+        get currentSheetRows() {
+            const found = this.sheets.find(s => s.name === this.selectedSheetName);
+            return found ? (found.rows || []) : [];
+        },
+        get currentHeaderColumns() {
+            const row = this.currentSheetRows[this.headerRowIdx] || [];
+            const cols = [];
+            for (let i = 0; i < row.length; i++) {
+                const txt = String(row[i] ?? '').trim();
+                cols.push({
+                    idx: i,
+                    raw: txt,
+                    label: 'Kolom ' + this.colLetter(i) + (txt ? ': ' + txt : ' (Kosong)')
+                });
+            }
+            return cols;
+        },
+        get previewDataRows() {
+            return this.currentSheetRows.slice(this.headerRowIdx + 1, this.headerRowIdx + 6);
+        },
+        async inspectFile() {
+            const input = this.$refs.mapperFile;
+            if (!input || !input.files || !input.files.length) {
+                this.errorMsg = 'Pilih file Excel atau CSV terlebih dahulu.';
+                return;
+            }
+            this.errorMsg = '';
+            this.loading = true;
+            try {
+                const fd = new FormData();
+                fd.append('file', input.files[0]);
+                const res = await fetch(@json(route('master.products.import.inspect')), {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    },
+                    body: fd
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    this.errorMsg = data.message || 'Gagal membaca isi file Excel.';
+                    return;
+                }
+                this.token = data.token;
+                this.sheets = data.sheets || [];
+                const preferred = this.sheets.find(s => /barang|produk|master|item|data/i.test(s.name)) || this.sheets[0];
+                this.selectedSheetName = preferred ? preferred.name : '';
+                this.onSheetChange();
+            } catch (e) {
+                this.errorMsg = 'Terjadi kesalahan saat menganalisa file Excel.';
+            } finally {
+                this.loading = false;
+            }
+        },
+        onSheetChange() {
+            // Pilih otomatis baris dengan jumlah sel terisi terbanyak sebagai baris header
+            const rows = this.currentSheetRows;
+            let bestIdx = 0, bestScore = -1;
+            rows.slice(0, 8).forEach((row, idx) => {
+                const filled = (row || []).filter(v => String(v ?? '').trim() !== '').length;
+                if (filled > bestScore) {
+                    bestScore = filled;
+                    bestIdx = idx;
+                }
+            });
+            this.headerRowIdx = bestIdx;
+            this.autoGuessMapping();
+        },
+        autoGuessMapping() {
+            Object.keys(this.mapping).forEach(k => this.mapping[k] = '');
+            const cols = this.currentHeaderColumns;
+            const usedCols = new Set();
+            this.targetFields.forEach(field => {
+                for (const hint of field.hints) {
+                    const match = cols.find(c => !usedCols.has(c.idx) && c.raw.toLowerCase().includes(hint));
+                    if (match) {
+                        this.mapping[field.key] = String(match.idx);
+                        usedCols.add(match.idx);
+                        break;
+                    }
+                }
+            });
+        }
+    };
+}
 </script>
 @endpush
 @endsection

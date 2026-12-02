@@ -2,12 +2,35 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasCorporateExcelStyle;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithTitle;
 
-class MonthlyAttendanceExport implements FromArray, WithHeadings, ShouldAutoSize
+class MonthlyAttendanceExport implements FromArray, WithHeadings, WithEvents, WithTitle
 {
+    use HasCorporateExcelStyle;
+
+    public function title(): string
+    {
+        return 'Rekap Absensi';
+    }
+
+    protected function excelNumericColumns(): array
+    {
+        return ['A', 'E', 'F', 'G', 'H', 'K'];
+    }
+
+    protected function excelCurrencyColumns(): array
+    {
+        return ['L', 'M'];
+    }
+
+    protected function excelCenterColumns(): array
+    {
+        return ['C', 'D'];
+    }
     public function __construct(
         private int $month,
         private int $year,

@@ -14,8 +14,8 @@ class EmployeeController extends Controller
 {
     public function index()
     {
-        // Tampilkan semua user kecuali owner, urutkan dari yang terbaru
-        $employees = User::where('role', '!=', 'owner')->latest()->paginate(10);
+        // Tampilkan hanya staf internal toko (jangan campurkan Owner maupun Pembeli Online)
+        $employees = User::whereNotIn('role', ['owner', 'pelanggan'])->latest()->paginate(10);
         return view('hr.employees.index', compact('employees'));
     }
 
@@ -30,7 +30,7 @@ class EmployeeController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|min:6',
-            'role' => 'required|in:admin,kasir,gudang,driver,karyawan',
+            'role' => 'required|in:admin,super_admin,kasir,gudang,driver,karyawan',
             'photo' => 'nullable|image|max:2048',
             'phone' => 'nullable|string|max:20',
             'join_date' => 'required|date',
@@ -41,15 +41,17 @@ class EmployeeController extends Controller
             $photoPath = $request->file('photo')->store('employees', 'public');
         }
 
+        $canManageSalary = auth()->user()->isOwnerOrHead();
+
         User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'role' => $request->role,
-            'employee_discount' => $request->employee_discount ?? 0,
-            'daily_salary' => $request->daily_salary ?? 100000,
-            'monthly_salary' => $request->monthly_salary ?? 0,
-            'absence_deduction_per_day' => $request->absence_deduction_per_day ?? 0,
+            'employee_discount' => $canManageSalary ? ($request->employee_discount ?? 0) : 0,
+            'daily_salary' => $canManageSalary ? ($request->daily_salary ?? 100000) : 100000,
+            'monthly_salary' => $canManageSalary ? ($request->monthly_salary ?? 0) : 0,
+            'absence_deduction_per_day' => $canManageSalary ? ($request->absence_deduction_per_day ?? 0) : 0,
             'photo' => $photoPath,
             'birth_date' => $request->birth_date,
             'birth_place' => $request->birth_place,
@@ -66,22 +68,32 @@ class EmployeeController extends Controller
 
     public function edit(User $employee)
     {
+        abort_if(in_array($employee->role, ['owner', 'pelanggan'], true), 404);
         return view('hr.employees.form', compact('employee'));
     }
 
     public function update(Request $request, User $employee)
     {
+        abort_if(in_array($employee->role, ['owner', 'pelanggan'], true), 404);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,' . $employee->id,
-            'role' => 'required|in:admin,kasir,gudang,driver,karyawan',
+            'role' => 'required|in:admin,super_admin,kasir,gudang,driver,karyawan',
             'photo' => 'nullable|image|max:2048',
         ]);
 
-        $data = $request->except(['password', 'photo']);
-        $data['monthly_salary'] = $request->filled('monthly_salary') ? $request->monthly_salary : 0;
-        $data['absence_deduction_per_day'] = $request->filled('absence_deduction_per_day') ? $request->absence_deduction_per_day : 0;
-        
+        $canManageSalary = auth()->user()->isOwnerOrHead();
+        $excluded = $canManageSalary
+            ? ['password', 'photo']
+            : ['password', 'photo', 'daily_salary', 'monthly_salary', 'absence_deduction_per_day', 'employee_discount', 'employee_debt'];
+
+        $data = $request->except($excluded);
+        if ($canManageSalary) {
+            $data['monthly_salary'] = $request->filled('monthly_salary') ? $request->monthly_salary : 0;
+            $data['absence_deduction_per_day'] = $request->filled('absence_deduction_per_day') ? $request->absence_deduction_per_day : 0;
+        }
+
         if ($request->filled('password')) {
             $data['password'] = Hash::make($request->password);
         }
@@ -101,6 +113,7 @@ class EmployeeController extends Controller
 
     public function destroy(User $employee)
     {
+        abort_if(in_array($employee->role, ['owner', 'pelanggan'], true), 404);
         if ($employee->photo && Storage::disk('public')->exists($employee->photo)) {
             Storage::disk('public')->delete($employee->photo);
         }

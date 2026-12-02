@@ -37,8 +37,8 @@
                         </div>
 
                         <div class="col-md-6 mb-4">
-                            <label for="barcode" class="form-label fw-medium">Barcode (Opsional)</label>
-                            <input type="text" class="form-control @error('barcode') is-invalid @enderror" id="barcode" name="barcode" value="{{ old('barcode', $product->barcode ?? '') }}" placeholder="Scan atau ketik barcode" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('name')?.focus();}">
+                            <label for="barcode" class="form-label fw-medium">Barcode <span class="text-muted fw-normal">(Otomatis dibuat bila dikosongkan)</span></label>
+                            <input type="text" class="form-control @error('barcode') is-invalid @enderror" id="barcode" name="barcode" value="{{ old('barcode', $product->barcode ?? '') }}" placeholder="Scan barcode atau biarkan kosong untuk otomatis" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('name')?.focus();}">
                             @error('barcode') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
                     </div>

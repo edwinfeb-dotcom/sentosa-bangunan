@@ -14,7 +14,7 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{{ route('hr.payroll.export', request()->query()) }}" class="btn btn-outline-success">
-            <i class="ph ph-file-xls"></i> Export CSV
+            <i class="ph ph-file-xls"></i> Export Excel (.xlsx)
         </a>
         <button type="button" class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#salaryConfigPanel">
             <i class="ph ph-sliders"></i> Atur Gaji Full &amp; Potongan Bolos

@@ -1,9 +1,52 @@
 @extends('layouts.app')
 
 @section('title', 'Kasir POS')
+@if(!empty($isFullscreen))
+    @section('body-class', 'pos-fullscreen-mode')
+@endif
 
 @push('styles')
 <style>
+    body.pos-fullscreen-mode .app-sidebar,
+    body.pos-fullscreen-mode .app-topbar,
+    body.pos-fullscreen-mode .sidebar-backdrop {
+        display: none !important;
+    }
+    body.pos-fullscreen-mode .app-main {
+        min-height: 100vh;
+        width: 100%;
+    }
+    body.pos-fullscreen-mode main.container-fluid {
+        padding: 0.75rem 1.15rem !important;
+        max-width: 100% !important;
+    }
+    .pos-kiosk-topbar {
+        background: linear-gradient(135deg, #18181b 0%, #27272a 100%);
+        color: #ffffff;
+        border-radius: 12px;
+        padding: 0.65rem 1rem;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 8px 20px rgba(24, 24, 27, 0.12);
+    }
+    .pos-catalog-scroll {
+        max-height: 62vh;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    body.pos-fullscreen-mode .pos-catalog-scroll {
+        max-height: calc(100vh - 215px);
+        min-height: 55vh;
+    }
+    .pos-cart-scroll {
+        max-height: 290px;
+        overflow-y: auto;
+    }
+    @media (min-width: 992px) {
+        body.pos-fullscreen-mode .pos-cart-scroll {
+            max-height: calc(100vh - 495px);
+            min-height: 170px;
+        }
+    }
     .pos-category-strip {
         display: flex;
         gap: 0.45rem;
@@ -62,12 +105,80 @@
 @endpush
 
 @section('content')
+@if(!empty($isFullscreen))
+<div class="pos-kiosk-topbar d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+            <div class="bg-white rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 54px; height: 34px; padding: 2px 5px;">
+                <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+            </div>
+            <div style="line-height: 1.15;">
+                <div class="fw-bold text-white" style="font-size: 0.92rem; letter-spacing: -0.01em;">SENTOSA BANGUNAN</div>
+                <div class="text-warning fw-semibold text-uppercase" style="font-size: 0.62rem; letter-spacing: 0.08em;">Mode Kasir Fullscreen</div>
+            </div>
+        </div>
+
+        <div class="d-none d-xl-flex align-items-center gap-2 ps-3 border-start border-white border-opacity-25 small">
+            <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1">
+                <i class="ph ph-user me-1"></i>{{ auth()->user()->name }}
+            </span>
+            <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1 tabular-nums" id="pos-kiosk-clock">
+                <i class="ph ph-clock me-1 text-warning"></i><span>{{ \Carbon\Carbon::now('Asia/Pontianak')->format('H:i:s') }}</span>
+            </span>
+            <span class="badge bg-success bg-opacity-25 text-white border border-success border-opacity-50 px-2 py-1 tabular-nums">
+                Laci: Rp {{ number_format($expectedCash, 0, ',', '.') }}
+            </span>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        @if($storeSetting->thermal_enabled ?? true)
+        <button type="button" onclick="posOpenCashDrawer()" class="btn btn-outline-warning btn-sm" title="Buka Laci Uang Kasir (RJ-11)">
+            <i class="ph ph-tray-arrow-up"></i> Buka Laci
+        </button>
+        @if(in_array($storeSetting->thermal_print_mode ?? 'browser_serial', ['browser_serial', 'browser_usb'], true))
+        <button type="button" id="pos-pair-printer-btn" onclick="posPairThermalPrinter()" class="btn btn-outline-light btn-sm" title="Hubungkan Printer Thermal USB / Bluetooth">
+            <i class="ph ph-printer"></i> <span>Printer</span>
+        </button>
+        @endif
+        @endif
+        <button type="button" class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#shiftSalesModal">
+            <i class="ph ph-receipt"></i> Struk Shift ({{ $recentSales->count() }})
+        </button>
+        <button type="button" id="btn-browser-fullscreen" onclick="toggleBrowserFullscreen()" class="btn btn-outline-light btn-sm" title="Maksimalkan Fullscreen Browser">
+            <i class="ph ph-corners-out"></i> <span>Layar Penuh</span>
+        </button>
+        <a href="{{ route('pos.index', ['fullscreen' => 0]) }}" class="btn btn-outline-light btn-sm" title="Tampilkan Menu Samping (Sidebar)">
+            <i class="ph ph-sidebar-simple"></i> Sidebar
+        </a>
+        <a href="{{ route('pos.exit-fullscreen') }}" onclick="return exitPosToSystem(event, this.href)" class="btn btn-light text-dark fw-semibold btn-sm">
+            <i class="ph ph-arrow-u-up-left"></i> Kembali ke Sistem
+        </a>
+        <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#closeSessionModal">
+            <i class="ph ph-lock-key"></i> Tutup Kasir
+        </button>
+    </div>
+</div>
+@else
 <div class="page-header mb-3">
     <div>
         <h2 class="page-title">Kasir Point of Sale</h2>
         <p class="page-subtitle">Kasir aktif: <strong>{{ auth()->user()->name }}</strong> • Scan barcode (<kbd class="bg-white text-dark border px-1 rounded">F2</kbd>) atau klik produk untuk menambahkan.</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        @if($storeSetting->thermal_enabled ?? true)
+        <button type="button" onclick="posOpenCashDrawer()" class="btn btn-outline-dark btn-sm" title="Buka Laci Uang Kasir (RJ-11)">
+            <i class="ph ph-tray-arrow-up"></i> Buka Laci
+        </button>
+        @if(in_array($storeSetting->thermal_print_mode ?? 'browser_serial', ['browser_serial', 'browser_usb'], true))
+        <button type="button" id="pos-pair-printer-btn-std" onclick="posPairThermalPrinter()" class="btn btn-light border btn-sm" title="Hubungkan Printer Thermal USB / Bluetooth">
+            <i class="ph ph-printer"></i> <span>Printer</span>
+        </button>
+        @endif
+        @endif
+        <a href="{{ route('pos.index', ['fullscreen' => 1]) }}" class="btn btn-dark btn-sm">
+            <i class="ph ph-arrows-out"></i> Mode Fullscreen
+        </a>
         <button type="button" class="btn btn-light border btn-sm" data-bs-toggle="modal" data-bs-target="#shiftSalesModal">
             <i class="ph ph-receipt"></i> Struk Shift ({{ $recentSales->count() }})
         </button>
@@ -76,6 +187,7 @@
         </button>
     </div>
 </div>
+@endif
 
 <div x-data="posApp()" @keydown.window.f2.prevent="$refs.posSearch.focus()" class="row g-3">
     <!-- KIRI: Katalog Produk -->
@@ -100,7 +212,7 @@
                     @endforeach
                 </div>
 
-                <div class="row g-2" style="max-height: 62vh; overflow-y: auto; overflow-x: hidden;" @scroll="handleGridScroll($event)">
+                <div class="row g-2 pos-catalog-scroll" @scroll="handleGridScroll($event)">
                     <template x-for="product in visibleProducts" :key="product.id">
                         <div class="col-6 col-sm-4 col-md-4">
                             <div class="card h-100 pos-product-card"
@@ -165,7 +277,7 @@
                  :class="noticeType === 'error' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-success bg-opacity-10 text-success'"
                  x-text="noticeText"></div>
 
-            <div class="card-body p-0 flex-grow-1" style="max-height: 290px; overflow-y: auto;">
+            <div class="card-body p-0 flex-grow-1 pos-cart-scroll">
                 <template x-for="(item, index) in cart" :key="item.id">
                     <div class="d-flex align-items-center p-3 border-bottom gap-2">
                         <div class="flex-grow-1">
@@ -265,6 +377,7 @@
                         <label class="form-label small text-muted mb-1">Metode Bayar</label>
                         <select class="form-select form-select-sm" x-model="paymentMethod">
                             <option value="cash">Tunai (Cash)</option>
+                            <option value="qris">QRIS (Scan Barcode)</option>
                             <option value="transfer">Transfer Bank</option>
                             <option value="deposit">Potong Saldo Deposit</option>
                             <option value="customer_debt">Bon / Piutang Pelanggan</option>
@@ -296,6 +409,15 @@
                     <div class="d-flex justify-content-between small tabular-nums">
                         <span class="text-muted">Kembalian</span>
                         <span class="fw-bold" :class="changeAmount < 0 ? 'text-danger' : 'text-success'" x-text="'Rp ' + formatRupiah(changeAmount)"></span>
+                    </div>
+                    <div x-show="paymentMethod === 'qris'" class="mt-2 p-2 rounded border bg-light d-flex justify-content-between align-items-center gap-2">
+                        <div class="small">
+                            <div class="fw-bold text-dark"><i class="ph ph-qr-code text-accent me-1"></i>Scan QRIS Toko</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">Pastikan status sukses di HP/EDC kasir sebelum cetak struk.</div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-dark text-nowrap" data-bs-toggle="modal" data-bs-target="#qrisPosModal" onclick="document.getElementById('qrisModalNominal').textContent = document.querySelector('[x-text*=&quot;grandTotal&quot;]')?.textContent || '';">
+                            <i class="ph ph-qr-code me-1"></i>Lihat QRIS
+                        </button>
                     </div>
                 </div>
 
@@ -404,6 +526,32 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Tampilkan QRIS Toko di POS -->
+<div class="modal fade" id="qrisPosModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="ph ph-qr-code text-accent me-1"></i>Pembayaran QRIS Toko</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center p-3">
+                @if(!empty($storeSetting?->qris_image))
+                    <img src="{{ asset('storage/' . $storeSetting->qris_image) }}" alt="QRIS Toko" class="img-fluid rounded border mb-2" style="max-height: 260px;">
+                    <div class="fw-bold small text-dark">{{ $storeSetting->qris_label ?: $storeSetting->store_name }}</div>
+                @else
+                    <div class="alert alert-warning small mb-2 text-start">
+                        Gambar QRIS belum diunggah. Minta Owner/Kepala Toko unggah gambar QRIS di menu <strong>Profil Toko &amp; Rekening</strong>.
+                    </div>
+                @endif
+                <div class="mt-2 py-2 px-3 rounded bg-dark text-white">
+                    <div class="small text-white-50">Nominal Scan</div>
+                    <div class="fw-bold fs-5 tabular-nums" id="qrisModalNominal">Rp 0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -445,6 +593,12 @@
             init() {
                 this.$nextTick(() => {
                     this.$refs.posSearch?.focus();
+                });
+                this.$watch('paymentMethod', (val) => {
+                    if ((val === 'qris' || val === 'transfer') && this.grandTotal > 0) {
+                        this.paidManually = false;
+                        this.paidAmount = this.grandTotal;
+                    }
                 });
             },
             getCartQty(productId) {
@@ -668,5 +822,95 @@
             }
         }
     }
+    function updateBrowserFullscreenBtn() {
+        const btn = document.getElementById('btn-browser-fullscreen');
+        if (!btn) return;
+        const icon = btn.querySelector('i');
+        const label = btn.querySelector('span');
+        if (document.fullscreenElement) {
+            if (icon) icon.className = 'ph ph-corners-in';
+            if (label) label.textContent = 'Keluar Layar Penuh';
+        } else {
+            if (icon) icon.className = 'ph ph-corners-out';
+            if (label) label.textContent = 'Layar Penuh';
+        }
+    }
+
+    function toggleBrowserFullscreen() {
+        if (!document.fullscreenElement) {
+            if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        } else if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        }
+    }
+
+    function exitPosToSystem(event, targetUrl) {
+        sessionStorage.removeItem('sb_pos_wants_browser_fs');
+        if (document.fullscreenElement && document.exitFullscreen) {
+            event.preventDefault();
+            document.exitFullscreen().finally(() => {
+                window.location.href = targetUrl;
+            });
+            return false;
+        }
+        return true;
+    }
+
+    document.addEventListener('fullscreenchange', updateBrowserFullscreenBtn);
+
+    document.addEventListener('DOMContentLoaded', function () {
+        updateBrowserFullscreenBtn();
+
+        if (document.body.classList.contains('pos-fullscreen-mode') && sessionStorage.getItem('sb_pos_wants_browser_fs') === '1') {
+            sessionStorage.removeItem('sb_pos_wants_browser_fs');
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        }
+
+        const kioskClock = document.querySelector('#pos-kiosk-clock span');
+        if (kioskClock) {
+            setInterval(function () {
+                const now = new Date();
+                kioskClock.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+                    .map(n => String(n).padStart(2, '0')).join(':');
+            }, 1000);
+        }
+
+        posRefreshPrinterStatus();
+    });
+
+    async function posRefreshPrinterStatus() {
+        if (!window.SentosaThermal) return;
+        const mode = @json($storeSetting->thermal_print_mode ?? 'browser_serial');
+        const st = await window.SentosaThermal.getDeviceStatus(mode);
+        ['pos-pair-printer-btn', 'pos-pair-printer-btn-std'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            const span = btn.querySelector('span');
+            if (span) {
+                span.textContent = st.connected ? 'Printer OK' : 'Hubungkan Printer';
+            }
+            if (st.connected) {
+                btn.classList.add('border-success');
+            }
+        });
+    }
+
+    async function posPairThermalPrinter() {
+        if (!window.SentosaThermal) return;
+        const mode = @json($storeSetting->thermal_print_mode ?? 'browser_serial');
+        const baud = @json((int) ($storeSetting->thermal_baud_rate ?? 9600));
+        await window.SentosaThermal.connectPrinter(mode, baud);
+        posRefreshPrinterStatus();
+    }
+
+    async function posOpenCashDrawer() {
+        if (!window.SentosaThermal) return;
+        await window.SentosaThermal.openCashDrawer(@json(route('pos.open-drawer')));
+    }
 </script>
+@include('partials.thermal-printer-js')
 @endpush

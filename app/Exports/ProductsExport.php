@@ -2,14 +2,37 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasCorporateExcelStyle;
 use App\Models\Product;
 use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithTitle;
 
-class ProductsExport implements FromQuery, WithHeadings, WithMapping, ShouldAutoSize
+class ProductsExport implements FromQuery, WithHeadings, WithMapping, WithEvents, WithTitle
 {
+    use HasCorporateExcelStyle;
+
+    public function title(): string
+    {
+        return 'Data Produk';
+    }
+
+    protected function excelCurrencyColumns(): array
+    {
+        return ['F', 'H', 'R'];
+    }
+
+    protected function excelNumericColumns(): array
+    {
+        return ['I', 'J', 'K', 'P'];
+    }
+
+    protected function excelCenterColumns(): array
+    {
+        return ['C', 'E', 'G', 'M', 'O', 'Q'];
+    }
     public function query()
     {
         return Product::with(['category', 'supplier'])->withStock()->orderBy('name');

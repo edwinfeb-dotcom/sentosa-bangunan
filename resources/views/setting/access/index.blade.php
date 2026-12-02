@@ -40,11 +40,13 @@
                             @if($user->role == 'owner')
                                 <span class="badge bg-danger text-white">OWNER</span>
                             @elseif($user->role == 'admin')
-                                <span class="badge bg-primary text-white">ADMIN</span>
+                                <span class="badge bg-primary text-white">KEPALA TOKO</span>
+                            @elseif($user->role == 'super_admin')
+                                <span class="badge bg-info text-dark">SUPER ADMIN</span>
                             @elseif($user->role == 'kasir')
                                 <span class="badge bg-success text-white">KASIR</span>
                             @else
-                                <span class="badge bg-secondary text-white text-uppercase">{{ $user->role }}</span>
+                                <span class="badge bg-secondary text-white text-uppercase">{{ \App\Models\User::roleLabel($user->role) }}</span>
                             @endif
                         </td>
                         <td>
@@ -103,8 +105,9 @@
                         <label class="form-label">Role / Hak Akses</label>
                         <select name="role" class="form-select" required>
                             <option value="kasir" selected>Kasir (Workspace Khusus Kasir)</option>
-                            <option value="admin">Admin / Kepala Toko</option>
-                            <option value="gudang">Gudang</option>
+                            <option value="admin">Kepala Toko (Operasional &amp; Keuangan Penuh)</option>
+                            <option value="super_admin">Super Admin (Pantau Operasional Tanpa Kas &amp; Gaji)</option>
+                            <option value="gudang">Bagian Gudang</option>
                             <option value="driver">Driver</option>
                             <option value="karyawan">Karyawan Biasa</option>
                             <option value="owner">Owner</option>
@@ -140,9 +143,10 @@
                     <div class="mb-3">
                         <label class="form-label">Role / Jabatan</label>
                         <select class="form-select" name="role" required>
-                            <option value="admin" {{ $user->role == 'admin' ? 'selected' : '' }}>Admin / Kepala Toko</option>
+                            <option value="admin" {{ $user->role == 'admin' ? 'selected' : '' }}>Kepala Toko</option>
+                            <option value="super_admin" {{ $user->role == 'super_admin' ? 'selected' : '' }}>Super Admin (Tanpa Kas &amp; Gaji)</option>
                             <option value="kasir" {{ $user->role == 'kasir' ? 'selected' : '' }}>Kasir</option>
-                            <option value="gudang" {{ $user->role == 'gudang' ? 'selected' : '' }}>Gudang</option>
+                            <option value="gudang" {{ $user->role == 'gudang' ? 'selected' : '' }}>Bagian Gudang</option>
                             <option value="driver" {{ $user->role == 'driver' ? 'selected' : '' }}>Driver</option>
                             <option value="karyawan" {{ $user->role == 'karyawan' ? 'selected' : '' }}>Karyawan Biasa</option>
                             <option value="owner" {{ $user->role == 'owner' ? 'selected' : '' }}>Owner</option>

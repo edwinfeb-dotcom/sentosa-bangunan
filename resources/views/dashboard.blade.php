@@ -3,10 +3,14 @@
 @section('title', 'Pusat Kendali')
 
 @section('content')
+@php $isSuperAdmin = auth()->user()->isSuperAdmin(); @endphp
 <div class="page-header">
     <div>
-        <h2 class="page-title">Pusat Kendali Toko</h2>
-        <p class="page-subtitle">Ringkasan omzet, arus kas dompet, stok barang, dan target penjualan • {{ \Carbon\Carbon::now('Asia/Pontianak')->translatedFormat('l, d F Y') }}</p>
+        <h2 class="page-title">{{ $isSuperAdmin ? 'Dashboard Pemantauan Operasional' : 'Pusat Kendali Toko' }}</h2>
+        <p class="page-subtitle">
+            {{ $isSuperAdmin ? 'Ringkasan operasional transaksi, persediaan stok, pesanan online & aktivitas toko' : 'Ringkasan omzet, arus kas dompet, stok barang, dan target penjualan' }}
+            • {{ \Carbon\Carbon::now('Asia/Pontianak')->translatedFormat('l, d F Y') }}
+        </p>
     </div>
 
     <form action="{{ route('dashboard') }}" method="GET" class="d-flex align-items-center bg-white border rounded-3 px-2 py-1">
@@ -32,6 +36,7 @@
 @endif
 
 <!-- KPI Row 1: Primary Precision Metrics -->
+@if(!$isSuperAdmin)
 <div class="row g-3 mb-3">
     <div class="col-6 col-xl-3">
         <div class="stat-card d-flex justify-content-between align-items-start gap-2">
@@ -106,9 +111,58 @@
         </div>
     </div>
 </div>
+@else
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Transaksi ({{ $recordedDays }} hari)</div>
+                <div class="stat-value">{{ number_format($totalTransactions, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-dark">
+                <i class="ph ph-shopping-cart"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Pesanan Online Pending</div>
+                <div class="stat-value text-accent">{{ $pendingOnlineOrders }} Order</div>
+            </div>
+            <div class="stat-icon text-accent">
+                <i class="ph ph-globe"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Produk Stok Kritis</div>
+                <div class="stat-value {{ $stokKritis->count() > 0 ? 'text-danger' : 'text-success' }}">{{ $stokKritis->count() }} Item</div>
+            </div>
+            <div class="stat-icon text-danger">
+                <i class="ph ph-warning-circle"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Laporan Harian Valid</div>
+                <div class="stat-value text-success">{{ $verifiedReports }} Laporan</div>
+            </div>
+            <div class="stat-icon text-success">
+                <i class="ph ph-clipboard-text"></i>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 
 <!-- Progress Target Penjualan + Tren 7 Hari -->
 <div class="row g-4 mb-4">
+    @if(!$isSuperAdmin)
     <div class="col-lg-5">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -178,8 +232,9 @@
             </div>
         </div>
     </div>
+    @endif
 
-    <div class="col-lg-7">
+    <div class="{{ $isSuperAdmin ? 'col-12' : 'col-lg-7' }}">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="ph ph-chart-bar text-accent me-2"></i>Tren Omzet 7 Hari Terakhir</span>
@@ -295,10 +350,17 @@
                         </a>
                     </div>
                     <div class="col-6 col-sm-4">
-                        <a href="{{ route('finance.cash-ledger.create') }}" class="quick-tile">
-                            <i class="ph ph-wallet fs-2 text-dark mb-2 d-block"></i>
-                            <div class="fw-semibold text-dark small">Catat Kas</div>
-                        </a>
+                        @if(!$isSuperAdmin)
+                            <a href="{{ route('finance.cash-ledger.create') }}" class="quick-tile">
+                                <i class="ph ph-wallet fs-2 text-dark mb-2 d-block"></i>
+                                <div class="fw-semibold text-dark small">Catat Kas</div>
+                            </a>
+                        @else
+                            <a href="{{ route('master.online-users.index') }}" class="quick-tile">
+                                <i class="ph ph-user-circle fs-2 text-dark mb-2 d-block"></i>
+                                <div class="fw-semibold text-dark small">Pembeli Online</div>
+                            </a>
+                        @endif
                     </div>
                     <div class="col-6 col-sm-4">
                         @if(in_array(auth()->user()->role, ['owner', 'admin']))

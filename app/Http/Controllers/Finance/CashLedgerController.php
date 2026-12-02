@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Exports\CashLedgerExport;
 use App\Http\Controllers\Controller;
 use App\Models\CashLedger;
 use App\Models\Wallet;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 class CashLedgerController extends Controller
 {
@@ -86,22 +88,9 @@ class CashLedgerController extends Controller
 
         $rows = $query->limit(2000)->get();
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Tanggal', 'Keterangan', 'Kategori', 'Dompet', 'Tipe', 'Nominal', 'Petugas']);
-            foreach ($rows as $r) {
-                fputcsv($out, [
-                    $r->date,
-                    $r->description,
-                    $r->category,
-                    $r->wallet->name ?? 'Umum',
-                    $r->type === 'in' ? 'MASUK' : 'KELUAR',
-                    $r->amount,
-                    $r->user->name ?? '-',
-                ]);
-            }
-            fclose($out);
-        }, 'Buku_Kas_' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Excel::download(
+            new CashLedgerExport($rows),
+            'Buku_Kas_' . date('Y-m-d') . '.xlsx'
+        );
     }
 }

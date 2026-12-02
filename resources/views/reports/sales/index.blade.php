@@ -10,7 +10,7 @@
     </div>
     <div class="d-flex gap-2">
         <a href="{{ route('reports.sales.export', request()->query()) }}" class="btn btn-outline-success">
-            <i class="ph ph-file-xls"></i> Export CSV/Excel
+            <i class="ph ph-file-xls"></i> Export Excel (.xlsx)
         </a>
         <button type="button" onclick="window.print()" class="btn btn-outline-primary">
             <i class="ph ph-printer"></i> Cetak Laporan
@@ -48,18 +48,19 @@
 
 <!-- Summary Cards -->
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 {{ !empty($hideFinancialProfit) ? 'col-md-6' : 'col-md-3' }}">
         <div class="stat-card">
             <div class="stat-label">Total Unit Terjual</div>
             <div class="stat-value">{{ number_format($summary['total_qty'], 0, ',', '.') }}</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 {{ !empty($hideFinancialProfit) ? 'col-md-6' : 'col-md-3' }}">
         <div class="stat-card">
             <div class="stat-label">Total Omzet Penjualan</div>
             <div class="stat-value text-primary">Rp {{ number_format($summary['total_omzet'], 0, ',', '.') }}</div>
         </div>
     </div>
+    @if(empty($hideFinancialProfit))
     <div class="col-6 col-md-3">
         <div class="stat-card">
             <div class="stat-label">Total HPP (Modal)</div>
@@ -72,6 +73,7 @@
             <div class="stat-value text-success">Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}</div>
         </div>
     </div>
+    @endif
 </div>
 
 @if(($byPayment ?? collect())->isNotEmpty() || ($summary['online_count'] ?? 0) > 0)
@@ -144,8 +146,10 @@
                                 <th>Kategori</th>
                                 <th class="text-end">Qty</th>
                                 <th class="text-end">Omzet</th>
+                                @if(empty($hideFinancialProfit))
                                 <th class="text-end">Laba</th>
                                 <th class="text-end">Margin</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody>
@@ -155,11 +159,13 @@
                                     <td><span class="badge bg-light text-dark border">{{ $row['category_name'] }}</span></td>
                                     <td class="text-end">{{ number_format($row['qty'], 0, ',', '.') }} {{ $row['unit'] }}</td>
                                     <td class="text-end fw-semibold">Rp {{ number_format($row['omzet'], 0, ',', '.') }}</td>
+                                    @if(empty($hideFinancialProfit))
                                     <td class="text-end text-success fw-semibold">Rp {{ number_format($row['profit'], 0, ',', '.') }}</td>
                                     <td class="text-end">{{ $row['margin_pct'] }}%</td>
+                                    @endif
                                 </tr>
                             @empty
-                                <tr><td colspan="6" class="text-center py-5 text-muted">Belum ada penjualan pada periode ini.</td></tr>
+                                <tr><td colspan="{{ empty($hideFinancialProfit) ? 6 : 4 }}" class="text-center py-5 text-muted">Belum ada penjualan pada periode ini.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

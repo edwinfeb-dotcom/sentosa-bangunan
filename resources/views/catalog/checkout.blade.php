@@ -67,18 +67,18 @@ x-data="checkoutApp()"
                         </div>
 
                         <h5 class="fw-bold mb-3 pb-2 border-bottom">3. Metode Pembayaran</h5>
-                        <div class="row g-3 mb-4">
-                            <div class="col-md-6">
-                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 cursor-pointer" :class="paymentMethod === 'cash' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'cash' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
                                     <input class="form-check-input mt-0" type="radio" name="payment_method" value="cash" x-model="paymentMethod" required>
                                     <div>
                                         <div class="fw-bold">Cash / COD</div>
-                                        <small class="text-muted">Bayar di tempat saat barang tiba</small>
+                                        <small class="text-muted">Bayar tunai saat tiba / ambil</small>
                                     </div>
                                 </label>
                             </div>
-                            <div class="col-md-6">
-                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 cursor-pointer" :class="paymentMethod === 'transfer' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                            <div class="col-md-4">
+                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'transfer' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
                                     <input class="form-check-input mt-0" type="radio" name="payment_method" value="transfer" x-model="paymentMethod" required>
                                     <div>
                                         <div class="fw-bold">Transfer Bank</div>
@@ -88,6 +88,20 @@ x-data="checkoutApp()"
                                     </div>
                                 </label>
                             </div>
+                            <div class="col-md-4">
+                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'qris' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                    <input class="form-check-input mt-0" type="radio" name="payment_method" value="qris" x-model="paymentMethod" required>
+                                    <div>
+                                        <div class="fw-bold"><i class="ph ph-qr-code me-1 text-accent"></i>QRIS</div>
+                                        <small class="text-muted">Scan QRIS semua e-wallet &amp; m-banking</small>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div x-show="paymentMethod === 'qris'" x-transition class="alert alert-light border small mb-4">
+                            <i class="ph ph-qr-code text-accent me-1"></i>
+                            Kode <strong>QRIS {{ $storeSetting->store_name }}</strong> akan langsung tampil di halaman berikutnya setelah Anda klik <strong>Buat Pesanan</strong>, lengkap dengan tombol konfirmasi bayar ke kasir.
                         </div>
 
                         <div>

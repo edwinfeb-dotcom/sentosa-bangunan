@@ -72,9 +72,19 @@
                             @endif
                         </td>
                         <td>
-                            <span class="badge {{ $order->payment_method === 'cash' ? 'bg-warning bg-opacity-25 text-dark' : 'bg-success bg-opacity-10 text-success' }}">
-                                {{ strtoupper($order->payment_method) }}
-                            </span>
+                            <div class="d-flex flex-column gap-1 align-items-start">
+                                <span class="badge {{ $order->payment_method === 'cash' ? 'bg-warning bg-opacity-25 text-dark' : ($order->payment_method === 'qris' ? 'bg-primary bg-opacity-10 text-primary' : 'bg-success bg-opacity-10 text-success') }}">
+                                    {{ strtoupper($order->payment_method) }}
+                                </span>
+                                <span class="badge {{ $order->payment_status_badge_class }}" style="font-size: 0.7rem;">
+                                    {{ $order->payment_status_label }}
+                                </span>
+                                @if($order->payment_proof_path)
+                                    <a href="{{ asset('storage/' . $order->payment_proof_path) }}" target="_blank" class="small text-decoration-none fw-semibold" style="font-size: 0.72rem;">
+                                        <i class="ph ph-image me-1"></i>Bukti Bayar
+                                    </a>
+                                @endif
+                            </div>
                         </td>
                         <td class="fw-bold">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
                         <td>
@@ -103,6 +113,15 @@
                                     <a href="{{ route('fleet.jobs.create', ['order_id' => $order->id]) }}" class="btn btn-sm btn-outline-dark" title="Tugaskan Armada Pengiriman">
                                         <i class="ph ph-truck"></i>
                                     </a>
+                                @endif
+
+                                @if($order->status !== 'cancelled' && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true))
+                                    <form action="{{ route('public-orders.verify-payment', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Konfirmasi dana {{ strtoupper($order->payment_method) }} Rp {{ number_format($order->total_amount, 0, ',', '.') }} sudah masuk ke rekening/QRIS toko?')">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-success fw-semibold" title="Konfirmasi Pembayaran Sudah Masuk">
+                                            <i class="ph ph-check-square-offset"></i> Bayar Masuk
+                                        </button>
+                                    </form>
                                 @endif
 
                                 @if($order->status === 'pending')

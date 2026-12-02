@@ -16,8 +16,8 @@
 
     <div>
         @if($activeSession)
-            <a href="{{ route('pos.index') }}" class="btn btn-primary btn-lg">
-                <i class="ph ph-desktop"></i> Masuk Layar Kasir (POS)
+            <a href="{{ route('pos.index', ['fullscreen' => 1]) }}" class="btn btn-primary btn-lg">
+                <i class="ph ph-arrows-out"></i> Masuk Layar Fullscreen (POS)
             </a>
         @else
             <a href="{{ route('pos.session.index') }}" class="btn btn-primary btn-lg">

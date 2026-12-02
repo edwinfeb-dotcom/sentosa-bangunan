@@ -9,6 +9,7 @@ use App\Models\PublicOrder;
 use App\Models\Wallet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PublicCatalogController extends Controller
@@ -134,7 +135,7 @@ class PublicCatalogController extends Controller
             'phone' => 'required|string|max:20',
             'shipping_method' => 'required|in:antar,ambil',
             'address' => 'required_if:shipping_method,antar|nullable|string|max:1000',
-            'payment_method' => 'required|in:cash,transfer',
+            'payment_method' => 'required|in:cash,transfer,qris',
             'notes' => 'nullable|string|max:500',
             'cart_data' => 'required|json',
         ], [
@@ -187,6 +188,7 @@ class PublicCatalogController extends Controller
                 'address' => $request->shipping_method === 'antar' ? $request->address : 'Ambil di Toko Sentosa Bangunan',
                 'shipping_cost' => $shippingCost,
                 'payment_method' => $request->payment_method,
+                'payment_status' => 'unpaid',
                 'notes' => $request->notes,
                 'total_amount' => $totalAmount,
                 'status' => 'pending',
@@ -234,7 +236,42 @@ class PublicCatalogController extends Controller
             }
         }
 
-        return view('catalog.track', compact('order', 'orderCode', 'notFound'));
+        $bankWallets = Wallet::activeCatalogBanks();
+
+        return view('catalog.track', compact('order', 'orderCode', 'notFound', 'bankWallets'));
+    }
+
+    public function confirmPayment(Request $request, string $order_code)
+    {
+        $order = PublicOrder::where('order_code', $order_code)->firstOrFail();
+
+        if ($order->status === 'cancelled') {
+            return back()->with('error', 'Pesanan sudah dibatalkan sehingga konfirmasi bayar tidak dapat diproses.');
+        }
+
+        if ($order->payment_status === 'paid') {
+            return back()->with('success', 'Pembayaran pesanan ini sudah terverifikasi oleh kasir.');
+        }
+
+        $request->validate([
+            'payment_proof' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:3072',
+        ], [
+            'payment_proof.image' => 'Bukti bayar harus berupa gambar (JPG, PNG, atau WEBP).',
+            'payment_proof.max' => 'Ukuran bukti bayar maksimal 3 MB.',
+        ]);
+
+        if ($request->hasFile('payment_proof')) {
+            if ($order->payment_proof_path) {
+                Storage::disk('public')->delete($order->payment_proof_path);
+            }
+            $order->payment_proof_path = $request->file('payment_proof')->store('payment_proofs', 'public');
+        }
+
+        $order->payment_status = 'waiting_verification';
+        $order->paid_notified_at = now();
+        $order->save();
+
+        return back()->with('success', 'Konfirmasi pembayaran terkirim! Kasir segera menerima notifikasi untuk verifikasi.');
     }
 
     public function qrPoster()

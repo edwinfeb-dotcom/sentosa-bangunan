@@ -50,8 +50,34 @@ class User extends Authenticatable
         return $this->hasMany(PublicOrder::class);
     }
 
+    public const ROLE_LABELS = [
+        'owner' => 'Owner',
+        'admin' => 'Kepala Toko',
+        'super_admin' => 'Super Admin',
+        'kasir' => 'Kasir',
+        'gudang' => 'Bagian Gudang',
+        'driver' => 'Driver',
+        'karyawan' => 'Karyawan',
+        'pelanggan' => 'Pembeli Online',
+    ];
+
+    public static function roleLabel(?string $role): string
+    {
+        return self::ROLE_LABELS[(string) $role] ?? strtoupper((string) $role);
+    }
+
     public function isStaff(): bool
     {
         return $this->role !== 'pelanggan';
+    }
+
+    public function isOwnerOrHead(): bool
+    {
+        return in_array($this->role, ['owner', 'admin'], true);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
     }
 }

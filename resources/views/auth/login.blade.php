@@ -14,8 +14,8 @@
         <aside class="auth-showcase d-none d-lg-flex">
             <div class="position-relative" style="z-index: 2;">
                 <div class="d-flex align-items-center gap-3 mb-5">
-                    <div class="bg-white rounded-2 d-flex align-items-center justify-content-center p-1" style="width: 44px; height: 44px;">
-                        <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                    <div class="bg-white rounded-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 72px; height: 46px; padding: 4px 6px;">
+                        <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                     <div>
                         <div class="fw-bold text-white" style="font-size: 1.05rem; letter-spacing: -0.02em;">Sentosa Bangunan</div>
@@ -31,7 +31,7 @@
                     Kendali penuh stok, kasir, dan keuangan toko.
                 </h1>
                 <p class="text-white-50 mb-5" style="max-width: 430px; line-height: 1.6;">
-                    Workspace terpadu untuk Owner, Admin, Kasir, Gudang, dan Driver dalam mengelola operasional toko bangunan setiap hari.
+                    Workspace terpadu untuk Owner, Kepala Toko, Super Admin, Kasir, Gudang, dan Driver dalam mengelola operasional toko bangunan setiap hari.
                 </p>
 
                 <div class="d-flex flex-column gap-3" style="max-width: 410px;">
@@ -69,8 +69,8 @@
         <main class="auth-form-pane">
             <div class="auth-form-card">
                 <div class="d-flex d-lg-none align-items-center gap-2 mb-4 pb-3 border-bottom">
-                    <div class="bg-light border rounded-2 d-flex align-items-center justify-content-center p-1" style="width: 38px; height: 38px;">
-                        <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                    <div class="bg-white border rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 60px; height: 40px; padding: 3px 5px;">
+                        <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                     <div>
                         <div class="fw-bold text-dark" style="font-size: 0.95rem;">Sentosa Bangunan</div>
@@ -83,7 +83,7 @@
                         <i class="ph ph-lock-key me-1 text-accent"></i> PORTAL INTERNAL TOKO
                     </span>
                     <h3 class="fw-bold text-dark mb-1" style="letter-spacing: -0.025em;">Masuk ke Sistem</h3>
-                    <p class="text-muted small mb-0">Masuk khusus Owner, Admin, Kasir &amp; Staff toko.</p>
+                    <p class="text-muted small mb-0">Masuk khusus Owner, Kepala Toko, Super Admin, Kasir &amp; Staff toko.</p>
                 </div>
 
                 <form method="POST" action="{{ route('login') }}">

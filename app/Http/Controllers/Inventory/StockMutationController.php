@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Exports\StockMutationsExport;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\StockLedger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class StockMutationController extends Controller
 {
@@ -144,23 +146,9 @@ class StockMutationController extends Controller
 
         $rows = $query->limit(2000)->get();
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Waktu', 'Produk', 'Tipe', 'Qty', 'Stok Sebelum', 'Stok Sesudah', 'Keterangan', 'Petugas']);
-            foreach ($rows as $r) {
-                fputcsv($out, [
-                    $r->created_at->format('Y-m-d H:i:s'),
-                    $r->product->name ?? '-',
-                    strtoupper($r->type),
-                    $r->qty,
-                    $r->stock_before,
-                    $r->stock_after,
-                    $r->description,
-                    $r->user->name ?? '-',
-                ]);
-            }
-            fclose($out);
-        }, 'Kartu_Stok_' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Excel::download(
+            new StockMutationsExport($rows),
+            'Kartu_Stok_' . date('Y-m-d') . '.xlsx'
+        );
     }
 }

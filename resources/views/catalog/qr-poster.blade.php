@@ -53,7 +53,7 @@
     <div class="col-lg-5 qr-poster-col">
         <div class="qr-web-poster text-center h-100 d-flex flex-column align-items-center justify-content-center">
             <div class="d-flex align-items-center gap-2 mb-2">
-                <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="height: 44px; object-fit: contain;">
+                <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="height: 48px; object-fit: contain;">
                 <div class="text-start" style="line-height: 1.15;">
                     <div class="fw-bold text-dark fs-5" style="letter-spacing: -0.02em;">SENTOSA BANGUNAN</div>
                     <div class="text-uppercase fw-bold text-accent" style="font-size: 0.68rem; letter-spacing: 0.08em;">Katalog Material &amp; Pesan Online</div>

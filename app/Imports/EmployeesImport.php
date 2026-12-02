@@ -196,7 +196,7 @@ class EmployeesImport
                 $norm = array_map(fn ($v) => strtoupper(trim(preg_replace('/\s+/', ' ', (string) $v))), $row);
                 $nameCol = null;
                 foreach ($norm as $i => $c) {
-                    if (in_array($c, ['NAMA', 'NAMA KARYAWAN', 'NAME'], true)) {
+                    if (in_array($c, ['NAMA', 'NAMA KARYAWAN', 'NAMA LENGKAP', 'KARYAWAN', 'PEGAWAI', 'STAFF', 'NAME'], true)) {
                         $nameCol = $i;
                         break;
                     }
@@ -204,10 +204,10 @@ class EmployeesImport
                 if ($nameCol !== null) {
                     $map = [
                         'name' => $nameCol,
-                        'role' => $this->findAny($norm, ['ROLE', 'JABATAN']),
-                        'salary' => $this->findAny($norm, ['GAJI HARIAN', 'UPAH HARIAN', 'DAILY_SALARY']),
-                        'phone' => $this->findAny($norm, ['NO HP', 'HP', 'PHONE', 'TELEPON']),
-                        'status' => $this->findAny($norm, ['STATUS']),
+                        'role' => $this->findAny($norm, ['ROLE', 'JABATAN', 'DIVISI', 'BAGIAN', 'POSISI']),
+                        'salary' => $this->findAny($norm, ['GAJI HARIAN', 'UPAH HARIAN', 'GAJI', 'UPAH', 'GAJI POKOK', 'DAILY_SALARY']),
+                        'phone' => $this->findAny($norm, ['NO HP', 'HP', 'PHONE', 'TELEPON', 'NO WA', 'WHATSAPP', 'WA', 'NO TLP']),
+                        'status' => $this->findAny($norm, ['STATUS', 'STATUS KARYAWAN']),
                     ];
                 }
                 continue;
@@ -217,7 +217,12 @@ class EmployeesImport
             if ($name === '') continue;
 
             $roleRaw = strtolower(trim((string) ($row[$map['role'] ?? -1] ?? 'karyawan')));
-            $role = in_array($roleRaw, ['admin', 'kasir', 'gudang', 'driver', 'karyawan'], true) ? $roleRaw : 'karyawan';
+            $role = match ($roleRaw) {
+                'kepala toko', 'kepala_toko', 'admin' => 'admin',
+                'super admin', 'super_admin', 'superadmin' => 'super_admin',
+                'kasir', 'gudang', 'driver', 'karyawan' => $roleRaw,
+                default => 'karyawan',
+            };
             $salary = $map['salary'] !== null ? max(0, SimpleXlsxReader::parseNumber($row[$map['salary']] ?? 100000)) : 100000;
             $phone = $map['phone'] !== null ? trim((string) ($row[$map['phone']] ?? '')) : null;
             $statusRaw = strtolower(trim((string) ($row[$map['status'] ?? -1] ?? 'aktif')));

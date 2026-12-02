@@ -271,6 +271,39 @@ class SimpleXlsxReader
     }
 
     /**
+     * Inspeksi semua sheet beserta maksimal $maxRows baris pertama untuk pemetaan kolom bebas (Smart Import).
+     *
+     * @return array<int, array{name: string, total_rows: int, rows: array<int, array<int, string>>}>
+     */
+    public static function inspectWorkbook(string $filePath, string $ext = 'xlsx', int $maxRows = 12): array
+    {
+        $sheets = self::readSpreadsheetRows($filePath, $ext);
+        $summary = [];
+
+        foreach ($sheets as $sheetName => $rows) {
+            $sample = [];
+            foreach (array_slice($rows, 0, $maxRows) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $sample[] = array_map(fn ($v) => trim((string) ($v ?? '')), $row);
+            }
+
+            if (empty($sample)) {
+                continue;
+            }
+
+            $summary[] = [
+                'name' => (string) $sheetName,
+                'total_rows' => count($rows),
+                'rows' => $sample,
+            ];
+        }
+
+        return $summary;
+    }
+
+    /**
      * Baca semua sheet menjadi daftar baris 0-indexed [sheetIdx => [rowIdx => [colIdx => val]]].
      *
      * @return array<int, array<int, array<int, mixed>>>

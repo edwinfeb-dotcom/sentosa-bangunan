@@ -19,7 +19,7 @@
                         </div>
                         <h4 class="fw-bold text-dark mb-2" style="letter-spacing: -0.02em;">Akses Dibatasi (403)</h4>
                         <p class="text-muted small mb-4">
-                            Halaman ini hanya dapat dibuka oleh akun dengan hak akses <strong>Owner</strong> atau <strong>Admin</strong>.
+                            Halaman ini hanya dapat dibuka oleh akun dengan hak akses <strong>Owner</strong> atau <strong>Kepala Toko</strong>.
                         </p>
 
                         @auth
@@ -30,7 +30,7 @@
                             </div>
                             <div class="d-flex justify-content-between">
                                 <span class="text-muted">Role saat ini:</span>
-                                <span class="badge bg-dark text-white text-uppercase">{{ auth()->user()->role }}</span>
+                                <span class="badge bg-dark text-white text-uppercase">{{ \App\Models\User::roleLabel(auth()->user()->role) }}</span>
                             </div>
                         </div>
                         @endauth

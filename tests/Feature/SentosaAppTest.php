@@ -1618,4 +1618,535 @@ class SentosaAppTest extends TestCase
             @unlink($latestBackup);
         }
     }
+
+    public function test_pos_fullscreen_mode_and_return_to_system_flow(): void
+    {
+        $kasir = $this->createStaffUser('kasir');
+
+        $this->actingAs($kasir)
+            ->get(route('pos.session.index'))
+            ->assertStatus(200)
+            ->assertSee('Mulai dalam Mode Fullscreen Kasir')
+            ->assertSee('Kembali ke Sistem');
+
+        // 1. Buka kasir dengan Mode Fullscreen aktif
+        $this->actingAs($kasir)->post(route('pos.session.open'), [
+            'opening_balance' => 250000,
+            'fullscreen_mode' => '1',
+        ])->assertRedirect(route('pos.index'));
+
+        $this->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('pos-fullscreen-mode')
+            ->assertSee('Mode Kasir Fullscreen')
+            ->assertSee('Kembali ke Sistem');
+
+        // 2. Beralih sementara ke mode sidebar dari layar POS
+        $this->get(route('pos.index', ['fullscreen' => 0]))
+            ->assertStatus(200)
+            ->assertDontSee('Mode Kasir Fullscreen')
+            ->assertSee('Mode Fullscreen');
+
+        // 3. Masuk lagi ke Mode Fullscreen lalu klik Kembali ke Sistem (shift tetap terbuka)
+        $this->get(route('pos.index', ['fullscreen' => 1]))
+            ->assertStatus(200)
+            ->assertSee('Mode Kasir Fullscreen');
+
+        $this->get(route('pos.exit-fullscreen'))
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertFalse((bool) session('pos_fullscreen', false));
+        $this->assertTrue(\App\Models\CashSession::where('user_id', $kasir->id)->where('status', 'open')->exists());
+    }
+
+    public function test_thermal_escpos_receipt_and_cash_drawer_kick(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $cat = Category::create(['name' => 'Cat Thermal', 'is_active' => true]);
+        $prod = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Semen Thermal 50Kg',
+            'unit' => 'Sak',
+            'purchase_price' => 50000,
+            'selling_price' => 65000,
+            'stock_minimum' => 2,
+            'is_active' => true,
+        ]);
+        StockLedger::create([
+            'product_id' => $prod->id,
+            'user_id' => $owner->id,
+            'type' => 'in',
+            'qty' => 10,
+            'stock_before' => 0,
+            'stock_after' => 10,
+            'description' => 'Stok awal test thermal',
+        ]);
+        Wallet::create(['name' => 'Kas Laci Thermal', 'type' => 'cash', 'initial_balance' => 0, 'is_active' => true]);
+
+        // 1. Update pengaturan printer thermal dari Profil Toko
+        $this->actingAs($owner)
+            ->put(route('setting.store.thermal'), [
+                'thermal_enabled' => '1',
+                'thermal_print_mode' => 'browser_serial',
+                'thermal_paper_width' => '80',
+                'thermal_printer_target' => 'POS80',
+                'thermal_baud_rate' => '115200',
+                'thermal_auto_print' => '1',
+                'thermal_open_drawer' => '1',
+                'thermal_footer_note' => 'Terima kasih pelanggan setia',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // 2. Test cetak thermal via endpoint setting
+        $testRes = $this->postJson(route('setting.store.thermal-test'), ['open_drawer' => true]);
+        $testRes->assertStatus(200)
+            ->assertJson(['status' => 'success', 'mode' => 'browser_serial', 'paper_width' => 80, 'columns' => 42]);
+        $decodedTest = base64_decode($testRes->json('raw_base64'), true);
+        $this->assertNotFalse($decodedTest);
+        $this->assertStringContainsString("\x1B@", $decodedTest);
+        $this->assertStringContainsString("\x1Bp\x00\x19\xFA", $decodedTest);
+
+        // 3. Buat transaksi POS tunai & verifikasi halaman POS + Struk + ESC/POS + Buka Laci
+        $this->post(route('pos.session.open'), ['opening_balance' => 100000]);
+        $this->get(route('pos.index'))->assertStatus(200)->assertSee('Buka Laci');
+
+        $checkoutRes = $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'thm-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 2, 'unit_type' => 'primary']],
+            'payment_method' => 'cash',
+            'paid_amount' => 150000,
+        ]);
+        $checkoutRes->assertStatus(200);
+        $sale = \App\Models\Sale::latest('id')->first();
+
+        $this->get(route('pos.receipt', $sale->id))
+            ->assertStatus(200)
+            ->assertSee('Cetak Thermal 1-Klik')
+            ->assertSee('Buka Laci Uang')
+            ->assertSee('Preview Teks');
+
+        $printRes = $this->postJson(route('pos.receipt.thermal-print', $sale->id));
+        $printRes->assertStatus(200)
+            ->assertJson(['status' => 'success', 'open_drawer' => true, 'columns' => 42]);
+        $decodedReceipt = base64_decode($printRes->json('raw_base64'), true);
+        $this->assertStringContainsString('Semen Thermal 50Kg', $decodedReceipt);
+        $this->assertStringContainsString("\x1Bp\x00\x19\xFA", $decodedReceipt);
+
+        $drawerRes = $this->postJson(route('pos.open-drawer'));
+        $drawerRes->assertStatus(200)->assertJson(['status' => 'success']);
+        $decodedDrawer = base64_decode($drawerRes->json('raw_base64'), true);
+        $this->assertStringContainsString("\x1Bp\x00\x19\xFA", $decodedDrawer);
+    }
+
+    public function test_clean_xlsx_exports_and_flexible_smart_macro_import(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $this->actingAs($owner);
+
+        // 1. Verifikasi seluruh export menghasilkan file .xlsx rapi (bukan .csv terkompres di kolom A)
+        $exportRoutes = [
+            route('inventory.stock.export'),
+            route('finance.cash-ledger.export'),
+            route('reports.sales.export'),
+            route('hr.payroll.export'),
+            route('master.products.export'),
+            route('daily-reports.export'),
+        ];
+
+        foreach ($exportRoutes as $url) {
+            $res = $this->get($url);
+            $res->assertStatus(200);
+            $disp = (string) $res->headers->get('content-disposition');
+            $this->assertStringContainsString('.xlsx', strtolower($disp), "Export {$url} harus berformat .xlsx");
+        }
+
+        // 2. Uji Auto-Deteksi Header Fleksibel (nama kolom bebas tanpa harus sesuai template baku)
+        $flexCsv = implode("\n", [
+            'SKU,NAMA ITEM,KELOMPOK,SATUAN,MODAL,HARGA TOKO,QTY',
+            'FLEX-001,Pipa PVC 3/4 Rucika,Pemipaan,Batang,28000,36000,25',
+        ]);
+        $flexFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('makro_toko.csv', $flexCsv);
+        $this->post(route('master.products.import'), ['file' => $flexFile])
+            ->assertRedirect(route('master.products.index'))
+            ->assertSessionHas('success');
+
+        $flexProd = Product::where('barcode', 'FLEX-001')->first();
+        $this->assertNotNull($flexProd);
+        $this->assertSame('Pipa PVC 3/4 Rucika', $flexProd->name);
+        $this->assertEquals(36000, (float) $flexProd->selling_price);
+        $this->assertEquals(25, (int) Product::withStock()->find($flexProd->id)->current_stock);
+
+        // 3. Uji Smart Custom Column Mapper (inspeksi + mapping kolom bebas meski ada baris judul di atas header)
+        $customCsv = implode("\n", [
+            'DATA MASTER BARANG MACRO TOKO SENTOSA,,,,,,',
+            'Update Terakhir: 30/11/2026,,,,,,',
+            'Kolom Kode,Judul Barang Bebas,Golongan,UOM,Biaya Pokok,Bandrol Jual,Saldo Gudang',
+            'MAC-99,Paku Beton Putih 5cm,Paku & Baut,Kotak,14000,19000,40',
+        ]);
+        $customFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('custom_macro.csv', $customCsv);
+
+        $inspectRes = $this->postJson(route('master.products.import.inspect'), ['file' => $customFile]);
+        $inspectRes->assertStatus(200)->assertJson(['status' => 'success']);
+        $token = $inspectRes->json('token');
+        $sheetName = $inspectRes->json('sheets.0.name');
+        $this->assertNotEmpty($token);
+        $this->assertNotEmpty($sheetName);
+
+        $this->post(route('master.products.import.custom'), [
+            'token' => $token,
+            'sheet_name' => $sheetName,
+            'header_row_index' => 2,
+            'map' => [
+                'barcode' => 0,
+                'name' => 1,
+                'category' => 2,
+                'unit' => 3,
+                'purchase_price' => 4,
+                'selling_price' => 5,
+                'stock' => 6,
+            ],
+        ])->assertRedirect(route('master.products.index'))->assertSessionHas('success');
+
+        $macroProd = Product::where('barcode', 'MAC-99')->first();
+        $this->assertNotNull($macroProd);
+        $this->assertSame('Paku Beton Putih 5cm', $macroProd->name);
+        $this->assertEquals(19000, (float) $macroProd->selling_price);
+        $this->assertEquals(40, (int) Product::withStock()->find($macroProd->id)->current_stock);
+    }
+
+    public function test_auto_barcode_generation_on_store_import_and_barcode_page(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $cat = Category::create(['name' => 'Amplas Test', 'is_active' => true]);
+
+        // 1. Tambah produk manual tanpa mengisi barcode -> otomatis terisi SB000xxx
+        $this->actingAs($owner)->post(route('master.products.store'), [
+            'category_id' => $cat->id,
+            'name' => 'Amplas Bulat Auto Store',
+            'unit' => 'Lbr',
+            'purchase_price' => 3000,
+            'selling_price' => 5000,
+            'stock_minimum' => 5,
+            'is_active' => '1',
+        ])->assertRedirect(route('master.products.index'));
+
+        $stored = Product::where('name', 'Amplas Bulat Auto Store')->firstOrFail();
+        $this->assertNotEmpty($stored->barcode);
+        $this->assertStringStartsWith('SB', $stored->barcode);
+
+        // 2. Import produk dari Excel tanpa kolom barcode -> otomatis terisi barcode
+        $csv = "nama_produk,kategori,satuan,harga_beli,harga_jual,stok_awal\nAmplas Roll Auto Import,Amplas Test,Roll,20000,30000,10\n";
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('auto_bc.csv', $csv);
+        $this->post(route('master.products.import'), ['file' => $file])->assertRedirect(route('master.products.index'));
+        $imported = Product::where('name', 'Amplas Roll Auto Import')->firstOrFail();
+        $this->assertNotEmpty($imported->barcode);
+
+        // 3. Produk lama tanpa barcode dapat dibuatkan 1-klik maupun massal di Cetak Label Barcode
+        $legacySingle = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'AMPLAS BULAT P240',
+            'barcode' => null,
+            'unit' => 'Lbr',
+            'purchase_price' => 2500,
+            'selling_price' => 4500,
+            'stock_minimum' => 5,
+            'is_active' => true,
+        ]);
+        $legacyBulk = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'AMPLAS BULAT P400',
+            'barcode' => null,
+            'unit' => 'Lbr',
+            'purchase_price' => 2500,
+            'selling_price' => 4500,
+            'stock_minimum' => 5,
+            'is_active' => true,
+        ]);
+
+        $this->get(route('master.products.barcode'))
+            ->assertStatus(200)
+            ->assertSee('Buat Barcode Otomatis Sekarang')
+            ->assertSee('Generate Semua Barcode Kosong');
+
+        // Generate 1 produk via JSON
+        $resSingle = $this->postJson(route('master.products.barcode.generate'), ['product_id' => $legacySingle->id]);
+        $resSingle->assertStatus(200)->assertJson(['status' => 'success']);
+        $legacySingle->refresh();
+        $this->assertNotEmpty($legacySingle->barcode);
+
+        // Generate massal sisa produk kosong
+        $this->post(route('master.products.barcode.generate'))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $legacyBulk->refresh();
+        $this->assertNotEmpty($legacyBulk->barcode);
+    }
+
+    public function test_online_buyers_separated_kepala_toko_label_and_super_admin_restrictions(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kepalaToko = $this->createStaffUser('admin');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $pembeli = User::create([
+            'name' => 'Pembeli Terpisah Test',
+            'email' => 'pembeli_sep_' . Str::random(5) . '@sentosa.test',
+            'password' => Hash::make('password'),
+            'role' => 'pelanggan',
+            'phone' => '081900011122',
+        ]);
+
+        // 1. User pembeli TIDAK muncul di Data Karyawan, tapi muncul di menu khusus User Pembeli Online
+        $this->actingAs($owner)
+            ->get(route('hr.employees.index'))
+            ->assertStatus(200)
+            ->assertDontSee($pembeli->email)
+            ->assertSee('User Pembeli Online');
+
+        $this->get(route('hr.employees.create'))
+            ->assertStatus(200)
+            ->assertSee('Kepala Toko');
+
+        $this->get(route('master.online-users.index'))
+            ->assertStatus(200)
+            ->assertSee($pembeli->name)
+            ->assertSee($pembeli->email);
+
+        $this->post(route('master.online-users.toggle', $pembeli->id))->assertRedirect();
+        $this->assertSame('nonaktif', $pembeli->fresh()->employee_status);
+
+        // 2. Owner melihat label KEPALA TOKO & opsi Super Admin di Akses & Sandi
+        $this->get(route('setting.access.index'))
+            ->assertStatus(200)
+            ->assertSee('KEPALA TOKO')
+            ->assertSee('SUPER ADMIN');
+
+        // 3. Kepala Toko tetap dapat membuka Payroll & Dompet Kas, tapi diblokir dari Akses & Sandi
+        $this->actingAs($kepalaToko);
+        $this->get(route('hr.payroll.index'))->assertStatus(200);
+        $this->get(route('finance.wallets.index'))->assertStatus(200);
+        $this->get(route('setting.access.index'))->assertStatus(403);
+
+        // 4. Super Admin: boleh pantau operasional, namun DILARANG akses gaji, dompet, buku kas, laba/HPP, strategi, profil/rekening, backup, & akses
+        $this->actingAs($superAdmin);
+        $this->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Dashboard Pemantauan Operasional')
+            ->assertDontSee('Saldo Dompet &amp; Rekening', false)
+            ->assertDontSee('Margin Bersih');
+
+        $this->get(route('master.products.index'))->assertStatus(200);
+        $this->get(route('master.online-users.index'))->assertStatus(200);
+        $this->get(route('inventory.po.index'))->assertStatus(200);
+        $this->get(route('inventory.invoices.index'))->assertStatus(200)->assertDontSee('Catat Nota Manual');
+        $this->get(route('reports.sales.index'))->assertStatus(200)->assertDontSee('Estimasi Laba Kotor');
+        $this->get(route('hr.attendance.index'))->assertStatus(200)->assertDontSee('Gaji Full');
+        $this->get(route('hr.employees.index'))->assertStatus(200);
+        $this->get(route('hr.employees.create'))->assertStatus(200)->assertDontSee('Gaji Full Bulanan');
+        $this->get(route('setting.checklists.index'))->assertStatus(200);
+
+        // Larangan keras Super Admin -> 403
+        $this->get(route('hr.payroll.index'))->assertStatus(403);
+        $this->get(route('hr.attendance.export-monthly'))->assertStatus(403);
+        $this->get(route('finance.wallets.index'))->assertStatus(403);
+        $this->get(route('finance.cash-ledger.index'))->assertStatus(403);
+        $this->get(route('finance.cash-flow.index'))->assertStatus(403);
+        $this->get(route('setting.targets.index'))->assertStatus(403);
+        $this->get(route('setting.store.index'))->assertStatus(403);
+        $this->get(route('setting.backup.index'))->assertStatus(403);
+        $this->get(route('setting.access.index'))->assertStatus(403);
+        $this->post(route('inventory.invoices.store'), [])->assertStatus(403);
+
+        // 5. Hapus akun pembeli uji lewat menu User Pembeli Online
+        $this->actingAs($owner)
+            ->delete(route('master.online-users.destroy', $pembeli->id))
+            ->assertRedirect();
+        $this->assertNull(User::find($pembeli->id));
+    }
+
+    public function test_qris_checkout_payment_notification_and_pos_flow(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $owner = $this->createStaffUser('owner');
+        $kasir = $this->createStaffUser('kasir');
+
+        $qrisWallet = Wallet::create([
+            'name' => 'QRIS Gopay Toko',
+            'type' => 'ewallet',
+            'account_number' => '081200009999',
+            'account_holder' => 'Sentosa Bangunan',
+            'initial_balance' => 0,
+            'is_active' => true,
+            'show_on_catalog' => false,
+        ]);
+
+        // 1. Owner unggah gambar QRIS statis toko & pilih dompet QRIS
+        $this->actingAs($owner);
+        $qrisFile = \Illuminate\Http\UploadedFile::fake()->image('qris_toko.png', 240, 240);
+        $this->put(route('setting.store.update'), [
+            'store_name' => 'Sentosa Bangunan',
+            'store_address' => \App\Models\StoreSetting::DEFAULT_ADDRESS,
+            'store_phone' => '081234567890',
+            'qris_label' => 'QRIS Sentosa Landak',
+            'qris_wallet_id' => $qrisWallet->id,
+            'qris_image' => $qrisFile,
+            'show_customer_accounts' => '1',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $setting = \App\Models\StoreSetting::current()->fresh();
+        $this->assertNotNull($setting->qris_image);
+        $this->assertSame('QRIS Sentosa Landak', $setting->qris_label);
+        $this->assertSame($qrisWallet->id, (int) $setting->qris_wallet_id);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($setting->qris_image);
+
+        // 2. Pembeli checkout online memilih metode QRIS
+        $cat = Category::create(['name' => 'QRIS Material ' . uniqid(), 'is_active' => true]);
+        $prod = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Cat Tembok QRIS 5Kg',
+            'unit' => 'Pail',
+            'purchase_price' => 90000,
+            'selling_price' => 125000,
+            'stock_minimum' => 2,
+            'is_active' => true,
+        ]);
+        StockLedger::create([
+            'product_id' => $prod->id,
+            'user_id' => $owner->id,
+            'type' => 'in',
+            'qty' => 10,
+            'stock_before' => 0,
+            'stock_after' => 10,
+            'description' => 'Stok awal test QRIS',
+        ]);
+
+        $this->post('/logout');
+        $this->get(route('catalog.checkout'))
+            ->assertStatus(200)
+            ->assertSee('QRIS');
+
+        $cartPayload = json_encode([['id' => $prod->id, 'qty' => 2]]);
+        $checkoutRes = $this->post(route('catalog.store-order'), [
+            'customer_name' => 'Pembeli QRIS Online',
+            'phone' => '081299988877',
+            'shipping_method' => 'ambil',
+            'payment_method' => 'qris',
+            'cart_data' => $cartPayload,
+        ]);
+
+        $order = PublicOrder::where('customer_name', 'Pembeli QRIS Online')->firstOrFail();
+        $checkoutRes->assertRedirect(route('catalog.success', $order->order_code));
+        $this->assertSame('qris', $order->payment_method);
+        $this->assertSame('unpaid', $order->payment_status);
+
+        $this->get(route('catalog.success', $order->order_code))
+            ->assertStatus(200)
+            ->assertSee('QRIS Sentosa Landak')
+            ->assertSee('Saya Sudah Bayar QRIS');
+
+        // 3. Pembeli mengirim konfirmasi bayar QRIS + bukti screenshot -> memicu notifikasi kasir
+        $proofFile = \Illuminate\Http\UploadedFile::fake()->image('bukti_qris.jpg', 200, 300);
+        $this->post(route('catalog.confirm-payment', $order->order_code), [
+            'payment_proof' => $proofFile,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertSame('waiting_verification', $order->payment_status);
+        $this->assertNotNull($order->paid_notified_at);
+        $this->assertNotNull($order->payment_proof_path);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($order->payment_proof_path);
+
+        // Endpoint polling kasir mengembalikan alert pembayaran masuk
+        $this->actingAs($kasir);
+        $this->getJson(route('public-orders.pending-count'))
+            ->assertOk()
+            ->assertJsonPath('payment_waiting_count', 1)
+            ->assertJsonPath('latest_payment_order.order_code', $order->order_code)
+            ->assertJsonPath('latest_payment_order.payment_method', 'QRIS');
+
+        // 4. Kasir memverifikasi pembayaran QRIS masuk -> masuk ke CashLedger dompet QRIS
+        $this->get(route('public-orders.index'))
+            ->assertStatus(200)
+            ->assertSee('Bayar Masuk')
+            ->assertSee('Bukti Bayar');
+
+        $this->post(route('public-orders.verify-payment', $order->id))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertSame('paid', $order->payment_status);
+        $this->assertNotNull($order->payment_verified_at);
+        $this->assertEquals(250000.0, (float) $qrisWallet->fresh()->current_balance);
+
+        // Mengemas pesanan tidak menggandakan kas masuk
+        $this->post(route('public-orders.status', $order->id), ['status' => 'packed'])
+            ->assertRedirect();
+        $this->assertEquals(250000.0, (float) $qrisWallet->fresh()->current_balance);
+
+        // 5. Transaksi QRIS langsung di Kasir POS + Struk + ESC/POS + Void
+        $this->post(route('pos.session.open'), ['opening_balance' => 100000]);
+        $this->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('QRIS (Scan Barcode)')
+            ->assertSee('QRIS Sentosa Landak');
+
+        $posRes = $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'qris-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 1]],
+            'payment_method' => 'qris',
+            'paid_amount' => 125000,
+        ]);
+        $posRes->assertOk()->assertJson(['status' => 'success']);
+        $saleId = (int) basename((string) $posRes->json('redirect'));
+
+        $this->assertEquals(375000.0, (float) $qrisWallet->fresh()->current_balance);
+
+        $this->get(route('pos.receipt', $saleId))
+            ->assertStatus(200)
+            ->assertSee('QRIS');
+
+        $this->getJson(route('pos.receipt.escpos', $saleId))
+            ->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('open_drawer', false);
+
+        $this->actingAs($owner)
+            ->getJson(route('daily-reports.pos-summary', ['date' => date('Y-m-d')]))
+            ->assertOk()
+            ->assertJsonPath('qris', 125000);
+
+        $this->actingAs($kasir)
+            ->post(route('pos.void', $saleId), ['reason' => 'Batal QRIS test'])
+            ->assertRedirect();
+        $this->assertEquals(250000.0, (float) $qrisWallet->fresh()->current_balance);
+
+        // 6. Pilihan cepat multi-bank di Profil Toko & hapus rekening tidak terpakai
+        $this->actingAs($owner)->get(route('setting.store.index'))
+            ->assertStatus(200)
+            ->assertSee('Pilih Cepat Bank:')
+            ->assertSee('Bank BRI')
+            ->assertSee('Bank Mandiri')
+            ->assertSee('Bank BNI')
+            ->assertSee('Bank Kalbar');
+
+        // Rekening QRIS sudah punya riwayat kas -> aman, tidak boleh terhapus
+        $this->delete(route('finance.wallets.destroy', $qrisWallet->id))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertNotNull(Wallet::find($qrisWallet->id));
+
+        // Rekening kosong yang baru dibuat boleh dihapus
+        $unusedBank = Wallet::create([
+            'name' => 'Bank BRI Test Hapus',
+            'type' => 'bank',
+            'initial_balance' => 0,
+            'is_active' => true,
+        ]);
+        $this->delete(route('finance.wallets.destroy', $unusedBank->id))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertNull(Wallet::find($unusedBank->id));
+    }
 }

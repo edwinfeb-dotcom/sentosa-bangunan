@@ -2,13 +2,32 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasCorporateExcelStyle;
 use App\Models\DailyReport;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithTitle;
 
-class DailyReportsExport implements FromCollection, WithHeadings, WithMapping
+class DailyReportsExport implements FromCollection, WithHeadings, WithMapping, WithEvents, WithTitle
 {
+    use HasCorporateExcelStyle;
+
+    public function title(): string
+    {
+        return 'Laporan Harian';
+    }
+
+    protected function excelCurrencyColumns(): array
+    {
+        return ['F', 'G', 'H', 'I'];
+    }
+
+    protected function excelCenterColumns(): array
+    {
+        return ['A', 'C', 'D'];
+    }
     public function collection()
     {
         return DailyReport::with('user')->latest()->get();

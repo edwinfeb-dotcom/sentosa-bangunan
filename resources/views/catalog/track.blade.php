@@ -80,6 +80,8 @@
                             </div>
                         </div>
 
+                        @include('catalog.partials.payment-instructions', ['enableCopyButton' => false])
+
                         <h6 class="fw-bold border-bottom pb-2">Daftar Produk</h6>
                         @foreach($order->items as $item)
                             <div class="d-flex justify-content-between py-2 border-bottom small">

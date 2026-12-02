@@ -201,9 +201,11 @@
                         <input type="number" name="year" class="form-control form-control-sm" value="{{ $recapYear }}" style="width: 80px;">
                         <button type="submit" class="btn btn-sm btn-light border">Lihat</button>
                     </form>
+                    @if(auth()->user()->isOwnerOrHead())
                     <a href="{{ route('hr.attendance.export-monthly', ['month' => $recapMonth, 'year' => $recapYear]) }}" class="btn btn-sm btn-success">
                         <i class="ph ph-file-xls"></i> Export Rekap (.xlsx)
                     </a>
+                    @endif
                 </div>
             </div>
             <div class="card-body p-0">
@@ -218,7 +220,9 @@
                                 <th class="text-center">Bolos / Alpha</th>
                                 <th class="text-center">Total HOK</th>
                                 <th class="text-center">QR Scan</th>
+                                @if(auth()->user()->isOwnerOrHead())
                                 <th class="text-end">Gaji Full</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody>
@@ -226,7 +230,7 @@
                             <tr>
                                 <td>
                                     <div class="fw-semibold">{{ $item['user']->name }}</div>
-                                    <small class="text-muted text-capitalize">{{ $item['user']->role }}</small>
+                                    <small class="text-muted">{{ \App\Models\User::roleLabel($item['user']->role) }}</small>
                                 </td>
                                 <td class="text-center"><span class="badge bg-success bg-opacity-10 text-success">{{ $item['hadir_days'] }} hr</span></td>
                                 <td class="text-center"><span class="badge bg-info bg-opacity-10 text-info">{{ $item['izin_days'] }} hr</span></td>
@@ -234,6 +238,7 @@
                                 <td class="text-center"><span class="badge bg-danger bg-opacity-10 text-danger">{{ $item['alpha_days'] }} hr</span></td>
                                 <td class="text-center fw-semibold">{{ number_format($item['total_hok'], 2) }}</td>
                                 <td class="text-center">{{ $item['qr_count'] }}x</td>
+                                @if(auth()->user()->isOwnerOrHead())
                                 <td class="text-end">
                                     @if(($item['user']->monthly_salary ?? 0) > 0)
                                         <span class="fw-semibold text-primary">Rp {{ number_format($item['user']->monthly_salary, 0, ',', '.') }}</span>
@@ -241,9 +246,10 @@
                                         <span class="text-muted small">Harian (Rp {{ number_format($item['user']->daily_salary ?? 100000, 0, ',', '.') }})</span>
                                     @endif
                                 </td>
+                                @endif
                             </tr>
                             @empty
-                            <tr><td colspan="8" class="text-center py-4 text-muted">Belum ada data karyawan.</td></tr>
+                            <tr><td colspan="{{ auth()->user()->isOwnerOrHead() ? 8 : 7 }}" class="text-center py-4 text-muted">Belum ada data karyawan.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

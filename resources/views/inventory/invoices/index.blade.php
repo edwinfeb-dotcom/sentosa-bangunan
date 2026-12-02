@@ -8,9 +8,11 @@
         <h2 class="page-title">Nota Supplier (Hutang Dagang)</h2>
         <p class="page-subtitle">Pantau tagihan jatuh tempo dan catat pembayaran cicilan atau pelunasan bon supplier.</p>
     </div>
+    @if(!auth()->user()->isSuperAdmin())
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newInvoiceModal">
         <i class="ph ph-plus"></i> Catat Nota Manual
     </button>
+    @endif
 </div>
 
 <div class="row g-3 mb-4 align-items-stretch">
@@ -79,9 +81,13 @@
                         </td>
                         <td class="text-end">
                             @if($invoice->status !== 'paid')
-                                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#payModal{{ $invoice->id }}">
-                                    <i class="ph ph-wallet"></i> Bayar
-                                </button>
+                                @if(!auth()->user()->isSuperAdmin())
+                                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#payModal{{ $invoice->id }}">
+                                        <i class="ph ph-wallet"></i> Bayar
+                                    </button>
+                                @else
+                                    <span class="badge bg-light text-muted border">Pantau Saja</span>
+                                @endif
                             @else
                                 <small class="text-muted fw-semibold">Lunas</small>
                             @endif

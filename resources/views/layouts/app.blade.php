@@ -10,7 +10,7 @@
     @vite(['resources/sass/app.scss', 'resources/js/app.js'])
     @stack('styles')
 </head>
-<body x-data="{ sidebarOpen: false }">
+<body class="@yield('body-class')" x-data="{ sidebarOpen: false }">
     @php $userRole = auth()->user()->role; @endphp
 
     <div class="app-shell">
@@ -21,8 +21,8 @@
         <aside class="app-sidebar d-print-none" :class="{ 'is-open': sidebarOpen }">
             <div class="sidebar-brand">
                 <a href="{{ route('dashboard') }}" class="d-flex align-items-center text-decoration-none gap-2">
-                    <div class="bg-white border rounded-2 d-flex align-items-center justify-content-center flex-shrink-0 p-1" style="width: 40px; height: 40px;">
-                        <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                    <div class="bg-white border rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 60px; height: 40px; padding: 3px 5px;">
+                        <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                     <div style="line-height: 1.2;">
                         <div class="fw-bold text-dark" style="font-size: 0.94rem; letter-spacing: -0.02em;">Sentosa Bangunan</div>
@@ -182,8 +182,8 @@
                         <i class="ph ph-chart-line-up"></i> <span>Laporan Penjualan</span>
                     </a>
 
-                    @if(in_array($userRole, ['owner', 'admin', 'kasir']))
-                    <div class="sidebar-section-label">Kasir & Toko Online</div>
+                    @if(in_array($userRole, ['owner', 'admin', 'super_admin', 'kasir']))
+                    <div class="sidebar-section-label">Kasir &amp; Toko Online</div>
                     <a href="{{ route('pos.session.index') }}" class="sidebar-link {{ request()->routeIs('pos.*') ? 'active' : '' }}">
                         <i class="ph ph-desktop"></i> <span>Kasir (POS)</span>
                     </a>
@@ -199,6 +199,11 @@
                     <a href="{{ route('catalog.qr') }}" class="sidebar-link {{ request()->routeIs('catalog.qr') ? 'active' : '' }}">
                         <i class="ph ph-qr-code"></i> <span>QR Web Pelanggan</span>
                     </a>
+                    @if(in_array($userRole, ['owner', 'admin', 'super_admin']))
+                    <a href="{{ route('master.online-users.index') }}" class="sidebar-link {{ request()->routeIs('master.online-users.*') ? 'active' : '' }}">
+                        <i class="ph ph-user-circle"></i> <span>User Pembeli Online</span>
+                    </a>
+                    @endif
 
                     <div class="sidebar-section-label">Master Data</div>
                     <a href="{{ route('master.categories.index') }}" class="sidebar-link {{ request()->routeIs('master.categories.*') ? 'active' : '' }}">
@@ -207,7 +212,7 @@
                     <a href="{{ route('master.products.index') }}" class="sidebar-link {{ request()->routeIs('master.products.*') ? 'active' : '' }}">
                         <i class="ph ph-package"></i> <span>Produk</span>
                     </a>
-                    @if(in_array($userRole, ['owner', 'admin', 'gudang']))
+                    @if(in_array($userRole, ['owner', 'admin', 'super_admin', 'gudang']))
                     <a href="{{ route('master.suppliers.index') }}" class="sidebar-link {{ request()->routeIs('master.suppliers.*') ? 'active' : '' }}">
                         <i class="ph ph-buildings"></i> <span>Supplier</span>
                     </a>
@@ -230,29 +235,29 @@
                         <i class="ph ph-stack"></i> <span>Kartu Stok &amp; Opname</span>
                     </a>
 
-                    <div class="sidebar-section-label">Keuangan</div>
                     @if(in_array($userRole, ['owner', 'admin']))
+                    <div class="sidebar-section-label">Keuangan</div>
                     <a href="{{ route('finance.wallets.index') }}" class="sidebar-link {{ request()->routeIs('finance.wallets.*') ? 'active' : '' }}">
                         <i class="ph ph-bank"></i> <span>Dompet & Kas</span>
                     </a>
-                    @endif
                     <a href="{{ route('finance.cash-ledger.index') }}" class="sidebar-link {{ request()->routeIs('finance.cash-ledger.*') ? 'active' : '' }}">
                         <i class="ph ph-wallet"></i> <span>Buku Kas</span>
                     </a>
-                    @if(in_array($userRole, ['owner', 'admin']))
                     <a href="{{ route('finance.cash-flow.index') }}" class="sidebar-link {{ request()->routeIs('finance.cash-flow.*') ? 'active' : '' }}">
                         <i class="ph ph-arrows-left-right"></i> <span>Laporan Arus Kas</span>
                     </a>
                     @endif
 
-                    <div class="sidebar-section-label">SDM & Payroll</div>
+                    <div class="sidebar-section-label">{{ $userRole === 'super_admin' ? 'SDM & Absensi' : 'SDM & Payroll' }}</div>
                     <a href="{{ route('hr.attendance.index') }}" class="sidebar-link {{ request()->routeIs('hr.attendance.*') ? 'active' : '' }}">
                         <i class="ph ph-qr-code"></i> <span>Absensi &amp; Scan QR</span>
                     </a>
-                    @if(in_array($userRole, ['owner', 'admin']))
+                    @if(in_array($userRole, ['owner', 'admin', 'super_admin']))
                     <a href="{{ route('hr.employees.index') }}" class="sidebar-link {{ request()->routeIs('hr.employees.*') ? 'active' : '' }}">
                         <i class="ph ph-identification-card"></i> <span>Data Karyawan</span>
                     </a>
+                    @endif
+                    @if(in_array($userRole, ['owner', 'admin']))
                     <a href="{{ route('hr.payroll.index') }}" class="sidebar-link {{ request()->routeIs('hr.payroll.*') ? 'active' : '' }}">
                         <i class="ph ph-money"></i> <span>Payroll & Bonus</span>
                     </a>
@@ -272,11 +277,13 @@
                         <i class="ph ph-briefcase"></i> <span>Proyek & Material</span>
                     </a>
 
-                    @if(in_array($userRole, ['owner', 'admin']))
+                    @if(in_array($userRole, ['owner', 'admin', 'super_admin']))
                     <div class="sidebar-section-label">Pengaturan</div>
+                    @if(in_array($userRole, ['owner', 'admin']))
                     <a href="{{ route('setting.store.index') }}" class="sidebar-link {{ request()->routeIs('setting.store.*') ? 'active' : '' }}">
                         <i class="ph ph-storefront"></i> <span>Profil Toko &amp; Rekening</span>
                     </a>
+                    @endif
                     <a href="{{ route('setting.checklists.index') }}" class="sidebar-link {{ request()->routeIs('setting.checklists.*') ? 'active' : '' }}">
                         <i class="ph ph-list-checks"></i> <span>Master Form Ceklis</span>
                     </a>
@@ -285,9 +292,11 @@
                         <i class="ph ph-shield-check"></i> <span>Akses & Sandi</span>
                     </a>
                     @endif
+                    @if(in_array($userRole, ['owner', 'admin']))
                     <a href="{{ route('setting.backup.index') }}" class="sidebar-link {{ request()->routeIs('setting.backup.*') ? 'active' : '' }}">
                         <i class="ph ph-cloud-arrow-down"></i> <span>Backup & Export</span>
                     </a>
+                    @endif
                     @endif
                 @endif
             </nav>
@@ -300,7 +309,7 @@
                     </div>
                     <div class="text-truncate" style="line-height: 1.2;">
                         <div class="fw-semibold text-dark text-truncate" style="font-size: 0.8rem;">{{ auth()->user()->name }}</div>
-                        <div class="text-muted text-uppercase" style="font-size: 0.64rem; letter-spacing: 0.06em;">{{ $userRole }}</div>
+                        <div class="text-muted text-uppercase" style="font-size: 0.64rem; letter-spacing: 0.06em;">{{ \App\Models\User::roleLabel($userRole) }}</div>
                     </div>
                 </div>
             </div>
@@ -323,7 +332,7 @@
                         <span>{{ \Carbon\Carbon::now('Asia/Pontianak')->format('H:i:s') }}</span>
                     </span>
 
-                    @if(!request()->routeIs('pos.*') && in_array($userRole, ['owner', 'admin', 'kasir']))
+                    @if(!request()->routeIs('pos.*') && in_array($userRole, ['owner', 'admin', 'super_admin', 'kasir']))
                         <a href="{{ route('pos.session.index') }}" class="btn btn-primary btn-sm d-none d-sm-inline-flex">
                             <i class="ph ph-desktop"></i>
                             <span>Buka POS</span>
@@ -339,7 +348,7 @@
                         <div class="text-end d-none d-md-block" style="line-height: 1.2;">
                             <div class="fw-bold text-dark" style="font-size: 0.82rem;">{{ auth()->user()->name }}</div>
                             <span class="badge bg-light text-dark border text-uppercase" style="font-size: 0.62rem;">
-                                {{ $userRole === 'kasir' ? 'MODE KASIR' : strtoupper($userRole) }}
+                                {{ $userRole === 'kasir' ? 'MODE KASIR' : strtoupper(\App\Models\User::roleLabel($userRole)) }}
                             </span>
                         </div>
                         <form method="POST" action="{{ route('logout') }}" class="mb-0">
@@ -402,9 +411,16 @@
                 }
             });
 
-            @if(in_array($userRole, ['owner', 'admin', 'kasir', 'gudang']))
+            @if(in_array($userRole, ['owner', 'admin', 'super_admin', 'kasir', 'gudang']))
+            @php
+                $initialPaymentWaitingCount = \Illuminate\Support\Facades\Schema::hasColumn('public_orders', 'payment_status')
+                    ? (int) \App\Models\PublicOrder::where('payment_status', 'waiting_verification')->where('status', '!=', 'cancelled')->count()
+                    : 0;
+            @endphp
             (function() {
                 let lastPendingCount = {{ (int) ($pendingOnlineOrdersCount ?? 0) }};
+                let lastPaymentWaitingCount = {{ $initialPaymentWaitingCount }};
+                let lastPaymentTimestamp = null;
                 const endpoint = "{{ route('public-orders.pending-count') }}";
                 const ordersUrl = "{{ route('public-orders.index') }}";
 
@@ -431,6 +447,24 @@
                     }
                 }
 
+                function showPaymentToast(orderInfo, waitingCount) {
+                    if (typeof window.sbToast === 'function') {
+                        const nominal = orderInfo && orderInfo.total_amount
+                            ? 'Rp ' + new Intl.NumberFormat('id-ID').format(orderInfo.total_amount)
+                            : '';
+                        const detail = orderInfo
+                            ? `${orderInfo.payment_method} • ${orderInfo.customer_name} (${orderInfo.order_code}) ${nominal}`.trim()
+                            : `Ada ${waitingCount} konfirmasi bayar QRIS/Transfer menunggu cek mutasi.`;
+                        window.sbToast(detail, 'success', {
+                            title: 'Pembayaran Online Masuk!',
+                            actionUrl: ordersUrl,
+                            actionLabel: 'Verifikasi Bayar',
+                            chime: true,
+                            duration: 10000
+                        });
+                    }
+                }
+
                 setInterval(function() {
                     if (document.hidden) return;
                     fetch(endpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
@@ -438,14 +472,25 @@
                         .then(data => {
                             if (!data || typeof data.pending_count === 'undefined') return;
                             const count = Number(data.pending_count);
+                            const payCount = Number(data.payment_waiting_count || 0);
+                            const latestPay = data.latest_payment_order || null;
+                            const payTs = latestPay ? latestPay.paid_notified_at : null;
+
                             updateBadges(count);
                             if (count > lastPendingCount) {
                                 showOrderToast(count);
                             }
+                            if (payCount > lastPaymentWaitingCount || (payCount > 0 && payTs && lastPaymentTimestamp && payTs !== lastPaymentTimestamp)) {
+                                showPaymentToast(latestPay, payCount);
+                            }
                             lastPendingCount = count;
+                            lastPaymentWaitingCount = payCount;
+                            if (payTs) {
+                                lastPaymentTimestamp = payTs;
+                            }
                         })
                         .catch(() => {});
-                }, 20000);
+                }, 12000);
             })();
             @endif
         });

@@ -13,7 +13,8 @@ class UserSeeder extends Seeder
     {
         $users = [
             ['name' => 'Owner', 'email' => 'owner@sentosa.test', 'role' => 'owner'],
-            ['name' => 'Admin Toko', 'email' => 'admin@sentosa.test', 'role' => 'admin'],
+            ['name' => 'Kepala Toko', 'email' => 'admin@sentosa.test', 'role' => 'admin'],
+            ['name' => 'Super Admin', 'email' => 'superadmin@sentosa.test', 'role' => 'super_admin'],
             ['name' => 'Kasir 1', 'email' => 'kasir@sentosa.test', 'role' => 'kasir'],
             ['name' => 'Gudang 1', 'email' => 'gudang@sentosa.test', 'role' => 'gudang'],
             ['name' => 'Driver 1', 'email' => 'driver@sentosa.test', 'role' => 'driver'],

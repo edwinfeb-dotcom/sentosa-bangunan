@@ -196,6 +196,7 @@
             </div>
         </div>
 
+        @if(auth()->user()->isOwnerOrHead())
         <div class="card mt-4 d-print-none">
             <div class="card-header"><i class="ph ph-wallet text-success me-2"></i>Catat Pembayaran / Termin Proyek</div>
             <div class="card-body p-4">
@@ -253,6 +254,7 @@
                 @endif
             </div>
         </div>
+        @endif
     </div>
 </div>
 @endsection

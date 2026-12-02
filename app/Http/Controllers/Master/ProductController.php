@@ -15,6 +15,7 @@ use App\Support\SimpleXlsxReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ProductController extends Controller
@@ -85,7 +86,7 @@ class ProductController extends Controller
         $product = Product::create([
             'category_id' => $request->category_id,
             'name' => $request->name,
-            'barcode' => $request->barcode,
+            'barcode' => $request->filled('barcode') ? trim((string) $request->barcode) : Product::generateUniqueBarcode(),
             'image' => $imagePath,
             'description' => $request->description,
             'unit' => $request->unit,
@@ -155,6 +156,9 @@ class ProductController extends Controller
         }
 
         $data['is_active'] = $request->has('is_active');
+        if (!$request->filled('barcode')) {
+            $data['barcode'] = Product::generateUniqueBarcode($product->id);
+        }
         $product->update($data);
 
         if ($request->filled('initial_stock')) {
@@ -208,8 +212,8 @@ class ProductController extends Controller
             DB::transaction(function () use ($import, $imageImporter, $uploadedFile, $filePath, $ext, $ignoreTemplateSheet) {
                 $this->runProductDataImport($import, $uploadedFile, $filePath, $ext, $ignoreTemplateSheet);
 
-                // Jika file .xlsx juga berisi foto tertanam, langsung impor gambarnya sekaligus!
-                if (in_array($ext, ['xlsx', 'xls'], true)) {
+                // Jika file .xlsx / .xlsm juga berisi foto tertanam, langsung impor gambarnya sekaligus!
+                if (in_array($ext, ['xlsx', 'xls', 'xlsm'], true)) {
                     $imageImporter->import($filePath);
                 }
             });
@@ -252,7 +256,60 @@ class ProductController extends Controller
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
-        return view('master.products.barcode', compact('products'));
+
+        $missingBarcodeCount = Product::where(function ($q) {
+            $q->whereNull('barcode')->orWhere('barcode', '');
+        })->count();
+
+        return view('master.products.barcode', compact('products', 'missingBarcodeCount'));
+    }
+
+    public function generateBarcodes(Request $request)
+    {
+        if ($request->filled('product_id')) {
+            $product = Product::findOrFail((int) $request->input('product_id'));
+            $barcode = $product->ensureBarcode();
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => 'success',
+                    'product_id' => $product->id,
+                    'barcode' => $barcode,
+                    'message' => "Barcode {$barcode} berhasil dibuat untuk {$product->name}.",
+                ]);
+            }
+
+            return back()->with('success', "Barcode {$barcode} berhasil dibuat untuk {$product->name}.");
+        }
+
+        $generated = 0;
+        DB::transaction(function () use (&$generated) {
+            $missing = Product::where(function ($q) {
+                $q->whereNull('barcode')->orWhere('barcode', '');
+            })->orderBy('id')->get();
+
+            foreach ($missing as $product) {
+                $product->ensureBarcode();
+                $generated++;
+            }
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'generated' => $generated,
+                'message' => $generated > 0
+                    ? "{$generated} produk tanpa barcode berhasil dibuatkan kode otomatis."
+                    : 'Semua produk sudah memiliki kode barcode.',
+            ]);
+        }
+
+        return back()->with(
+            'success',
+            $generated > 0
+                ? "Berhasil membuat barcode otomatis untuk {$generated} produk."
+                : 'Semua produk sudah memiliki kode barcode.'
+        );
     }
 
     public function downloadImageTemplate()
@@ -310,10 +367,10 @@ class ProductController extends Controller
             }
         }
 
-        if (in_array($ext, ['xlsx', 'xlsm'], true) && !class_exists('ZipArchive')) {
+        if ($ext === 'xlsm' || (in_array($ext, ['xlsx', 'xlsm'], true) && !class_exists('ZipArchive'))) {
             $sheets = SimpleXlsxReader::readAllSheetsAsNumericRows($filePath);
             if (empty($sheets)) {
-                throw new \RuntimeException('File .xlsx tidak dapat dibaca atau kosong.');
+                throw new \RuntimeException('File Excel tidak dapat dibaca atau kosong.');
             }
             foreach ($sheets as $sheetRows) {
                 $import->array($sheetRows);
@@ -322,6 +379,114 @@ class ProductController extends Controller
         }
 
         Excel::import($import, $uploadedFile);
+    }
+
+    public function inspectImport(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|mimes:xlsx,xls,xlsm,csv,txt|max:25600',
+        ]);
+
+        @set_time_limit(180);
+        $uploadedFile = $request->file('file');
+        $ext = strtolower($uploadedFile->getClientOriginalExtension() ?: 'xlsx');
+        $token = (string) Str::uuid();
+        $dir = storage_path('app/smart-imports');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        // Bersihkan berkas sementara yang lebih dari 2 jam
+        foreach (glob($dir . '/*') ?: [] as $oldFile) {
+            if (is_file($oldFile) && filemtime($oldFile) < time() - 7200) {
+                @unlink($oldFile);
+            }
+        }
+
+        $savedPath = $dir . DIRECTORY_SEPARATOR . $token . '.' . $ext;
+        copy($uploadedFile->getRealPath(), $savedPath);
+
+        $sheets = SimpleXlsxReader::inspectWorkbook($savedPath, $ext, 15);
+        if (empty($sheets)) {
+            @unlink($savedPath);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'File tidak terbaca atau seluruh sheet kosong. Pastikan file sudah di-Save di Excel.',
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'token' => $token,
+            'ext' => $ext,
+            'filename' => $uploadedFile->getClientOriginalName(),
+            'sheets' => $sheets,
+        ]);
+    }
+
+    public function importCustom(Request $request)
+    {
+        $request->validate([
+            'token' => 'required|uuid',
+            'sheet_name' => 'required|string|max:120',
+            'header_row_index' => 'required|integer|min:0|max:50',
+            'map' => 'required|array',
+            'map.name' => 'required|integer|min:0',
+        ], [
+            'map.name.required' => 'Kolom "Nama Produk" wajib dipetakan terlebih dahulu.',
+        ]);
+
+        $token = $request->string('token')->toString();
+        $dir = storage_path('app/smart-imports');
+        $matches = glob($dir . DIRECTORY_SEPARATOR . $token . '.*') ?: [];
+        if (empty($matches) || !is_file($matches[0])) {
+            return redirect()->route('master.products.index')
+                ->with('error', 'Sesi file import sudah kedaluwarsa. Silakan upload ulang file Anda.');
+        }
+
+        $filePath = $matches[0];
+        $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+        $sheetName = $request->string('sheet_name')->toString();
+        $headerRowIdx = (int) $request->input('header_row_index', 0);
+        $colMap = $request->input('map', []);
+
+        try {
+            @set_time_limit(180);
+            $import = new ProductsImport();
+            $imageImporter = new ProductImagesImport();
+
+            $sheets = SimpleXlsxReader::readSpreadsheetRows($filePath, $ext, [$sheetName]);
+            if (empty($sheets)) {
+                $allSheets = SimpleXlsxReader::readSpreadsheetRows($filePath, $ext);
+                if (isset($allSheets[$sheetName])) {
+                    $sheets = [$sheetName => $allSheets[$sheetName]];
+                }
+            }
+
+            $rows = reset($sheets);
+            if (!is_array($rows) || empty($rows)) {
+                return redirect()->route('master.products.index')
+                    ->with('error', "Sheet \"{$sheetName}\" kosong atau tidak dapat dibaca.");
+            }
+
+            DB::transaction(function () use ($import, $rows, $headerRowIdx, $colMap) {
+                $import->importMappedSheet($rows, $headerRowIdx, $colMap);
+            });
+
+            if ($import->createdCount === 0 && $import->updatedCount === 0 && $import->categoriesSynced === 0 && $import->suppliersSynced === 0) {
+                return redirect()->route('master.products.index')
+                    ->with('error', 'Tidak ada baris produk yang masuk. Periksa kembali baris header & pilihan kolom Nama Produk.');
+            }
+
+            return redirect()->route('master.products.index')
+                ->with('success', $this->buildImportSummaryMessage($import, $imageImporter));
+        } catch (\Throwable $e) {
+            return redirect()->route('master.products.index')
+                ->with('error', 'Gagal memproses Smart Import: ' . $e->getMessage());
+        } finally {
+            @unlink($filePath);
+        }
     }
 
     private function buildImportSummaryMessage(ProductsImport $import, ProductImagesImport $imageImporter): string

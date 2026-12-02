@@ -27,7 +27,7 @@ class AttendanceController extends Controller
             ->latest('date')
             ->paginate(10);
 
-        $isManager = in_array(auth()->user()->role, ['owner', 'admin']);
+        $isManager = in_array(auth()->user()->role, ['owner', 'admin', 'super_admin'], true);
         $teamAttendances = null;
         $filterDate = $request->get('date', $today);
         $recapMonth = (int) $request->get('month', $now->month);

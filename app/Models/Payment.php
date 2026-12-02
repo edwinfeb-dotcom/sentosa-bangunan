@@ -17,4 +17,17 @@ class Payment extends Model
     {
         return $this->belongsTo(Wallet::class);
     }
+
+    public static function methodLabel(?string $method): string
+    {
+        return match ($method) {
+            'cash' => 'Tunai (Cash)',
+            'transfer' => 'Transfer Bank',
+            'qris' => 'QRIS',
+            'deposit' => 'Potong Saldo Deposit',
+            'customer_debt' => 'Bon / Piutang Pelanggan',
+            'employee_debt' => 'Potong Gaji Karyawan',
+            default => ucfirst((string) $method),
+        };
+    }
 }

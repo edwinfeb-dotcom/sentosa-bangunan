@@ -111,7 +111,10 @@ class DailyReportController extends Controller
         $cashSales = (float) \App\Models\Payment::where('method', 'cash')
             ->whereHas('sale', fn ($q) => $q->where('status', 'completed')->whereDate('created_at', $date))
             ->sum('amount');
-        $transferSales = (float) \App\Models\Payment::where('method', 'transfer')
+        $transferSales = (float) \App\Models\Payment::whereIn('method', ['transfer', 'qris'])
+            ->whereHas('sale', fn ($q) => $q->where('status', 'completed')->whereDate('created_at', $date))
+            ->sum('amount');
+        $qrisSales = (float) \App\Models\Payment::where('method', 'qris')
             ->whereHas('sale', fn ($q) => $q->where('status', 'completed')->whereDate('created_at', $date))
             ->sum('amount');
 
@@ -119,6 +122,7 @@ class DailyReportController extends Controller
             'uang_kecil' => $openingCash,
             'uang_besar' => $cashSales,
             'transfer' => $transferSales,
+            'qris' => $qrisSales,
         ]);
     }
 

@@ -10,7 +10,7 @@
     </div>
     <div class="d-flex flex-wrap gap-2 d-print-none">
         <a href="{{ route('finance.cash-ledger.export', request()->query()) }}" class="btn btn-outline-success">
-            <i class="ph ph-file-xls"></i> Export CSV
+            <i class="ph ph-file-xls"></i> Export Excel (.xlsx)
         </a>
         <button type="button" onclick="window.print()" class="btn btn-light border">
             <i class="ph ph-printer"></i> Cetak

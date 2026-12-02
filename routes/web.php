@@ -19,6 +19,7 @@ use App\Http\Controllers\Inventory\StockMutationController;
 use App\Http\Controllers\Inventory\SupplierInvoiceController;
 use App\Http\Controllers\Master\CategoryController;
 use App\Http\Controllers\Master\CustomerController;
+use App\Http\Controllers\Master\OnlineUserController;
 use App\Http\Controllers\Master\ProductController;
 use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Pos\CashSessionController;
@@ -55,6 +56,7 @@ Route::post('/katalog/cart-sync', [PublicCatalogController::class, 'syncCart'])-
 Route::get('/katalog/checkout', [PublicCatalogController::class, 'checkoutForm'])->name('catalog.checkout');
 Route::post('/katalog/checkout', [PublicCatalogController::class, 'storeOrder'])->name('catalog.store-order');
 Route::get('/katalog/sukses/{order_code}', [PublicCatalogController::class, 'success'])->name('catalog.success');
+Route::post('/katalog/pesanan/{order_code}/konfirmasi-bayar', [PublicCatalogController::class, 'confirmPayment'])->name('catalog.confirm-payment');
 Route::get('/lacak-pesanan', [PublicCatalogController::class, 'track'])->name('catalog.track');
 
 Route::get('/masuk', [CustomerAuthController::class, 'showLogin'])->name('customer.login');
@@ -66,8 +68,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/akun', [CustomerAuthController::class, 'updateProfile'])->name('catalog.account.update');
 });
 
-// --- MENU UTAMA (STAFF TOKO: OWNER / ADMIN / KASIR / GUDANG / DRIVER / KARYAWAN) ---
-Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->group(function () {
+// --- MENU UTAMA (STAFF TOKO: OWNER / KEPALA TOKO / SUPER ADMIN / KASIR / GUDANG / DRIVER / KARYAWAN) ---
+Route::middleware(['auth', 'role:owner,admin,super_admin,kasir,gudang,driver,karyawan'])->group(function () {
 
     // Dashboard (otomatis menampilkan Beranda Kasir khusus jika role === 'kasir')
     Route::get('/dashboard', [ControlCenterController::class, 'index'])->name('dashboard');
@@ -92,18 +94,30 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
         Route::get('products/template/download', [ProductController::class, 'downloadTemplate'])->name('products.template');
         Route::get('products/export/excel', [ProductController::class, 'export'])->name('products.export');
         Route::post('products/import', [ProductController::class, 'import'])->name('products.import');
+        Route::post('products/import/inspect', [ProductController::class, 'inspectImport'])->name('products.import.inspect');
+        Route::post('products/import/custom', [ProductController::class, 'importCustom'])->name('products.import.custom');
         Route::get('products/images/template', [ProductController::class, 'downloadImageTemplate'])->name('products.images.template');
         Route::post('products/images/import', [ProductController::class, 'importImages'])->name('products.images.import');
         Route::post('products/images/batch', [ProductController::class, 'importImagesBatch'])->name('products.images.batch');
         Route::get('products/barcode/print', [ProductController::class, 'barcodeIndex'])->name('products.barcode');
+        Route::post('products/barcode/generate', [ProductController::class, 'generateBarcodes'])->name('products.barcode.generate');
         Route::resource('products', ProductController::class)->except(['show']);
         Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
         Route::resource('customers', CustomerController::class);
-        Route::post('customers/{customer}/deposit', [CustomerController::class, 'addDeposit'])->name('customers.deposit');
+        Route::post('customers/{customer}/deposit', [CustomerController::class, 'addDeposit'])
+            ->middleware('role:owner,admin,kasir')
+            ->name('customers.deposit');
         Route::post('customers/{customer}/debt', [CustomerController::class, 'recordDebt'])->name('customers.debt');
 
-        // Master Supplier khusus Owner / Admin / Gudang
-        Route::resource('suppliers', SupplierController::class)->middleware('role:owner,admin,gudang');
+        // User Pembeli Online (Terpisah total dari Data Karyawan)
+        Route::middleware('role:owner,admin,super_admin')->prefix('online-users')->name('online-users.')->group(function () {
+            Route::get('/', [OnlineUserController::class, 'index'])->name('index');
+            Route::post('/{user}/toggle-status', [OnlineUserController::class, 'toggleStatus'])->name('toggle');
+            Route::delete('/{user}', [OnlineUserController::class, 'destroy'])->name('destroy');
+        });
+
+        // Master Supplier khusus Owner / Kepala Toko / Super Admin / Gudang
+        Route::resource('suppliers', SupplierController::class)->middleware('role:owner,admin,super_admin,gudang');
     });
 
     // --- INVENTORY & PEMBELIAN (PO, Nota Supplier, Retur Supplier) ---
@@ -113,8 +127,10 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
         Route::post('po/{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('po.cancel');
         Route::get('po/{po}/print', [PurchaseOrderController::class, 'printPo'])->name('po.print');
         Route::get('/supplier-invoices', [SupplierInvoiceController::class, 'index'])->name('invoices.index');
-        Route::post('/supplier-invoices', [SupplierInvoiceController::class, 'store'])->name('invoices.store');
-        Route::post('/supplier-invoices/{invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('invoices.pay');
+        Route::middleware('role:owner,admin,kasir,gudang')->group(function () {
+            Route::post('/supplier-invoices', [SupplierInvoiceController::class, 'store'])->name('invoices.store');
+            Route::post('/supplier-invoices/{invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('invoices.pay');
+        });
         Route::resource('returns', PurchaseReturnController::class)->only(['index', 'create', 'store']);
         Route::get('/stock-mutations', [StockMutationController::class, 'index'])->name('stock.index');
         Route::get('/stock-mutations/export', [StockMutationController::class, 'export'])->name('stock.export');
@@ -122,13 +138,17 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
         Route::post('/stock-mutations/batch-opname', [StockMutationController::class, 'batchOpname'])->name('stock.batch-opname');
     });
 
-    // --- POS & KASIR (Khusus Owner / Admin / Kasir) ---
-    Route::middleware('role:owner,admin,kasir')->prefix('kasir')->name('pos.')->group(function () {
+    // --- POS & KASIR (Khusus Owner / Kepala Toko / Super Admin / Kasir) ---
+    Route::middleware('role:owner,admin,super_admin,kasir')->prefix('kasir')->name('pos.')->group(function () {
         Route::get('sesi', [CashSessionController::class, 'index'])->name('session.index');
         Route::post('sesi/buka', [CashSessionController::class, 'open'])->name('session.open');
+        Route::get('/kembali-ke-sistem', [CashSessionController::class, 'exitFullscreen'])->name('exit-fullscreen');
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::post('/checkout', [PosController::class, 'store'])->name('store');
         Route::get('/struk/{sale}', [PosController::class, 'receipt'])->name('receipt');
+        Route::get('/struk/{sale}/escpos', [PosController::class, 'escpos'])->name('receipt.escpos');
+        Route::post('/struk/{sale}/thermal-print', [PosController::class, 'thermalPrint'])->name('receipt.thermal-print');
+        Route::post('/buka-laci', [PosController::class, 'openDrawer'])->name('open-drawer');
         Route::post('/struk/{sale}/void', [PosController::class, 'voidSale'])->name('void');
         Route::post('/tutup-kasir', [CashSessionController::class, 'close'])->name('session.close');
     });
@@ -137,20 +157,24 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
     Route::get('/public-orders', [PublicOrderController::class, 'index'])->name('public-orders.index');
     Route::get('/public-orders/pending-count', [PublicOrderController::class, 'pendingCount'])->name('public-orders.pending-count');
     Route::get('/public-orders/{order}/print', [PublicOrderController::class, 'printSlip'])->name('public-orders.print');
+    Route::post('/public-orders/{order}/verify-payment', [PublicOrderController::class, 'verifyPayment'])->name('public-orders.verify-payment');
     Route::post('/public-orders/{order}/process', [PublicOrderController::class, 'process'])->name('public-orders.process');
     Route::post('/public-orders/{order}/status', [PublicOrderController::class, 'updateStatus'])->name('public-orders.status');
 
-    // --- FINANCE ---
+    // --- FINANCE (Dilarang untuk Super Admin) ---
     Route::prefix('finance')->name('finance.')->group(function () {
-        // Buku Kas bisa diakses kasir untuk kas kecil shift
-        Route::get('cash-ledger/export', [CashLedgerController::class, 'export'])->name('cash-ledger.export');
-        Route::resource('cash-ledger', CashLedgerController::class)->except(['show', 'edit', 'update']);
+        // Buku Kas bisa diakses Owner, Kepala Toko, dan Kasir untuk kas kecil shift
+        Route::middleware('role:owner,admin,kasir')->group(function () {
+            Route::get('cash-ledger/export', [CashLedgerController::class, 'export'])->name('cash-ledger.export');
+            Route::resource('cash-ledger', CashLedgerController::class)->except(['show', 'edit', 'update']);
+        });
 
-        // Dompet Multi-Rekening & Arus Kas khusus Owner / Admin
+        // Dompet Multi-Rekening & Arus Kas khusus Owner / Kepala Toko
         Route::middleware('role:owner,admin')->group(function () {
             Route::get('wallets', [WalletController::class, 'index'])->name('wallets.index');
             Route::post('wallets', [WalletController::class, 'store'])->name('wallets.store');
             Route::put('wallets/{wallet}', [WalletController::class, 'update'])->name('wallets.update');
+            Route::delete('wallets/{wallet}', [WalletController::class, 'destroy'])->name('wallets.destroy');
             Route::post('wallets/transfer', [WalletController::class, 'transfer'])->name('wallets.transfer');
             Route::get('cash-flow', [CashFlowController::class, 'index'])->name('cash-flow.index');
         });
@@ -158,20 +182,25 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
 
     // --- HR (SDM & PAYROLL) ---
     Route::prefix('hr')->name('hr.')->group(function () {
-        // Absensi pribadi & Scan QR bisa diakses semua staff termasuk kasir & karyawan
+        // Absensi pribadi & Scan QR bisa diakses semua staff
         Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
         Route::post('/attendance/clock-in', [AttendanceController::class, 'clockIn'])->name('attendance.clock-in');
         Route::post('/attendance/clock-out', [AttendanceController::class, 'clockOut'])->name('attendance.clock-out');
         Route::post('/attendance/scan-qr', [AttendanceController::class, 'scanQr'])->name('attendance.scan-qr');
 
-        // Rekap Absensi, Kiosk QR, Payroll & Data Karyawan khusus Owner / Admin
-        Route::middleware('role:owner,admin')->group(function () {
+        // Rekap Absensi, Kiosk QR & Data Karyawan (tanpa nominal gaji untuk Super Admin)
+        Route::middleware('role:owner,admin,super_admin')->group(function () {
             Route::get('/attendance/qr-kiosk', [AttendanceController::class, 'qrKiosk'])->name('attendance.qr-kiosk');
             Route::post('/attendance/qr-refresh', [AttendanceController::class, 'refreshQr'])->name('attendance.qr-refresh');
             Route::post('/attendance/mark-status', [AttendanceController::class, 'markStatus'])->name('attendance.mark-status');
             Route::post('/attendance/sync-alpha', [AttendanceController::class, 'syncAlpha'])->name('attendance.sync-alpha');
-            Route::get('/attendance/export-monthly', [AttendanceController::class, 'exportMonthly'])->name('attendance.export-monthly');
+            Route::resource('/employees', EmployeeController::class)->except(['show']);
+            Route::post('/employees/import', [EmployeeController::class, 'import'])->name('employees.import');
+        });
 
+        // Payroll, Slip Gaji & Export Rekap Gaji khusus Owner / Kepala Toko (Dilarang untuk Super Admin)
+        Route::middleware('role:owner,admin')->group(function () {
+            Route::get('/attendance/export-monthly', [AttendanceController::class, 'exportMonthly'])->name('attendance.export-monthly');
             Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
             Route::get('/payroll/export', [PayrollController::class, 'export'])->name('payroll.export');
             Route::post('/payroll/generate', [PayrollController::class, 'generate'])->name('payroll.generate');
@@ -179,13 +208,11 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
             Route::put('/payroll/{payroll}/bonus', [PayrollController::class, 'updateBonus'])->name('payroll.bonus');
             Route::post('/payroll/{payroll}/pay', [PayrollController::class, 'markPaid'])->name('payroll.pay');
             Route::get('/payroll/{payroll}/slip', [PayrollController::class, 'slip'])->name('payroll.slip');
-            Route::resource('/employees', EmployeeController::class)->except(['show']);
-            Route::post('/employees/import', [EmployeeController::class, 'import'])->name('employees.import');
         });
     });
 
-    // --- FLEET & PROJECT (Khusus Owner / Admin / Gudang / Driver) ---
-    Route::middleware('role:owner,admin,gudang,driver')->group(function () {
+    // --- FLEET & PROJECT (Khusus Owner / Kepala Toko / Super Admin / Gudang / Driver) ---
+    Route::middleware('role:owner,admin,super_admin,gudang,driver')->group(function () {
         Route::prefix('fleet')->name('fleet.')->group(function () {
             Route::resource('vehicles', VehicleController::class)->except(['show']);
             Route::post('jobs/import', [TransportJobController::class, 'import'])->name('jobs.import');
@@ -202,35 +229,43 @@ Route::middleware(['auth', 'role:owner,admin,kasir,gudang,driver,karyawan'])->gr
             Route::resource('projects', ProjectController::class);
             Route::post('projects/{project}/materials', [ProjectController::class, 'storeMaterial'])->name('projects.materials.store');
             Route::post('projects/{project}/materials/return', [ProjectController::class, 'returnMaterial'])->name('projects.materials.return');
-            Route::post('projects/{project}/payments', [ProjectController::class, 'recordPayment'])->name('projects.payments.store');
+            Route::post('projects/{project}/payments', [ProjectController::class, 'recordPayment'])
+                ->middleware('role:owner,admin')
+                ->name('projects.payments.store');
             Route::get('projects/{project}/invoice', [ProjectController::class, 'printInvoice'])->name('projects.invoice');
         });
     });
 
-    // --- SETTING & AKSES (Khusus Owner / Admin) ---
-    Route::middleware('role:owner,admin')->prefix('setting')->name('setting.')->group(function () {
-        Route::get('/targets', [SalesTargetController::class, 'index'])->name('targets.index');
-        Route::post('/targets', [SalesTargetController::class, 'store'])->name('targets.store');
-        Route::delete('/targets/{target}', [SalesTargetController::class, 'destroy'])->name('targets.destroy');
+    // --- SETTING & AKSES ---
+    Route::prefix('setting')->name('setting.')->group(function () {
+        Route::middleware('role:owner,admin,super_admin')->group(function () {
+            Route::get('/checklists', [ChecklistTemplateController::class, 'index'])->name('checklists.index');
+            Route::post('/checklists', [ChecklistTemplateController::class, 'store'])->name('checklists.store');
+            Route::put('/checklists/{checklist}', [ChecklistTemplateController::class, 'update'])->name('checklists.update');
+            Route::delete('/checklists/{checklist}', [ChecklistTemplateController::class, 'destroy'])->name('checklists.destroy');
+        });
 
-        Route::get('/checklists', [ChecklistTemplateController::class, 'index'])->name('checklists.index');
-        Route::post('/checklists', [ChecklistTemplateController::class, 'store'])->name('checklists.store');
-        Route::put('/checklists/{checklist}', [ChecklistTemplateController::class, 'update'])->name('checklists.update');
-        Route::delete('/checklists/{checklist}', [ChecklistTemplateController::class, 'destroy'])->name('checklists.destroy');
+        Route::middleware('role:owner,admin')->group(function () {
+            Route::get('/targets', [SalesTargetController::class, 'index'])->name('targets.index');
+            Route::post('/targets', [SalesTargetController::class, 'store'])->name('targets.store');
+            Route::delete('/targets/{target}', [SalesTargetController::class, 'destroy'])->name('targets.destroy');
 
-        Route::get('/access', [AccessController::class, 'index'])->name('access.index')->middleware('role:owner');
-        Route::post('/access', [AccessController::class, 'store'])->name('access.store')->middleware('role:owner');
-        Route::put('/access/{user}', [AccessController::class, 'update'])->name('access.update')->middleware('role:owner');
-        Route::post('/access/{user}/toggle-status', [AccessController::class, 'toggleStatus'])->name('access.toggle')->middleware('role:owner');
+            Route::get('/access', [AccessController::class, 'index'])->name('access.index')->middleware('role:owner');
+            Route::post('/access', [AccessController::class, 'store'])->name('access.store')->middleware('role:owner');
+            Route::put('/access/{user}', [AccessController::class, 'update'])->name('access.update')->middleware('role:owner');
+            Route::post('/access/{user}/toggle-status', [AccessController::class, 'toggleStatus'])->name('access.toggle')->middleware('role:owner');
 
-        Route::get('/backup', [BackupController::class, 'index'])->name('backup.index');
-        Route::get('/backup/export-reports', [BackupController::class, 'exportReports'])->name('backup.export-reports');
-        Route::get('/backup/download-sql', [BackupController::class, 'downloadSql'])->name('backup.download-sql');
-        Route::post('/backup/run-auto', [BackupController::class, 'runBackupNow'])->name('backup.run');
-        Route::get('/backup/file/{filename}', [BackupController::class, 'downloadBackupFile'])->name('backup.download-file');
-        Route::delete('/backup/file/{filename}', [BackupController::class, 'deleteBackupFile'])->name('backup.delete-file');
+            Route::get('/backup', [BackupController::class, 'index'])->name('backup.index');
+            Route::get('/backup/export-reports', [BackupController::class, 'exportReports'])->name('backup.export-reports');
+            Route::get('/backup/download-sql', [BackupController::class, 'downloadSql'])->name('backup.download-sql');
+            Route::post('/backup/run-auto', [BackupController::class, 'runBackupNow'])->name('backup.run');
+            Route::get('/backup/file/{filename}', [BackupController::class, 'downloadBackupFile'])->name('backup.download-file');
+            Route::delete('/backup/file/{filename}', [BackupController::class, 'deleteBackupFile'])->name('backup.delete-file');
 
-        Route::get('/store', [StoreSettingController::class, 'index'])->name('store.index');
-        Route::put('/store', [StoreSettingController::class, 'update'])->name('store.update');
+            Route::get('/store', [StoreSettingController::class, 'index'])->name('store.index');
+            Route::put('/store', [StoreSettingController::class, 'update'])->name('store.update');
+            Route::put('/store/thermal', [StoreSettingController::class, 'updateThermal'])->name('store.thermal');
+            Route::post('/store/thermal-test', [StoreSettingController::class, 'testThermal'])->name('store.thermal-test');
+        });
     });
 });

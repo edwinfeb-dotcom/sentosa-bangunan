@@ -6,7 +6,7 @@ use App\Models\CashLedger;
 use App\Models\Product;
 use App\Models\PublicOrder;
 use App\Models\StockLedger;
-use App\Models\Wallet;
+use App\Models\StoreSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -36,11 +36,46 @@ class PublicOrderController extends Controller
     public function pendingCount()
     {
         $count = PublicOrder::where('status', 'pending')->count();
+        $waitingPaymentQuery = PublicOrder::where('payment_status', 'waiting_verification')
+            ->where('status', '!=', 'cancelled')
+            ->latest('paid_notified_at');
+        $paymentWaitingCount = (clone $waitingPaymentQuery)->count();
+        $latestWaiting = $waitingPaymentQuery->first();
 
         return response()->json([
             'count' => $count,
             'pending_count' => $count,
+            'payment_waiting_count' => $paymentWaitingCount,
+            'latest_payment_order' => $latestWaiting ? [
+                'order_code' => $latestWaiting->order_code,
+                'customer_name' => $latestWaiting->customer_name,
+                'payment_method' => strtoupper($latestWaiting->payment_method),
+                'total_amount' => (float) $latestWaiting->total_amount,
+                'paid_notified_at' => optional($latestWaiting->paid_notified_at)->toIso8601String(),
+            ] : null,
         ]);
+    }
+
+    public function verifyPayment(PublicOrder $order)
+    {
+        if ($order->status === 'cancelled') {
+            return back()->with('error', 'Pesanan sudah dibatalkan, tidak bisa memverifikasi pembayaran.');
+        }
+
+        if ($order->payment_status === 'paid') {
+            return back()->with('success', 'Pembayaran pesanan ini sudah berstatus Lunas.');
+        }
+
+        DB::transaction(function () use ($order) {
+            $order->update([
+                'payment_status' => 'paid',
+                'payment_verified_at' => now(),
+            ]);
+
+            $this->recordOnlineOrderCash($order);
+        });
+
+        return back()->with('success', "Pembayaran {$order->payment_method_label} untuk {$order->order_code} berhasil dikonfirmasi masuk ke kas.");
     }
 
     public function process(PublicOrder $order)
@@ -157,34 +192,46 @@ class PublicOrderController extends Controller
                         }
                     }
 
-                    $alreadyRecordedCash = CashLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
-                        ->exists();
-
-                    if (!$alreadyRecordedCash) {
-                        $walletType = $order->payment_method === 'transfer' ? 'bank' : 'cash';
-                        $wallet = Wallet::where('type', $walletType)->where('is_active', true)->first();
-
-                        CashLedger::create([
-                            'user_id' => auth()->id(),
-                            'wallet_id' => $wallet?->id,
-                            'type' => 'in',
-                            'category' => 'pesanan_online',
-                            'amount' => $order->total_amount,
-                            'description' => 'Pesanan Online: ' . $order->order_code . ' (' . $order->customer_name . ')',
-                            'reference_type' => PublicOrder::class,
-                            'reference_id' => $order->id,
-                            'date' => date('Y-m-d'),
-                        ]);
-                    }
+                    $this->recordOnlineOrderCash($order);
                 }
 
-                $order->update(['status' => $targetStatus]);
+                $updates = ['status' => $targetStatus];
+                if ($targetStatus === 'completed' && $order->payment_status !== 'paid') {
+                    $updates['payment_status'] = 'paid';
+                    $updates['payment_verified_at'] = now();
+                }
+
+                $order->update($updates);
             });
 
             return back()->with('success', 'Status pesanan berhasil diperbarui.');
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memproses pesanan: ' . $e->getMessage());
         }
+    }
+
+    private function recordOnlineOrderCash(PublicOrder $order): void
+    {
+        $alreadyRecordedCash = CashLedger::where('reference_type', PublicOrder::class)
+            ->where('reference_id', $order->id)
+            ->exists();
+
+        if ($alreadyRecordedCash) {
+            return;
+        }
+
+        $walletId = StoreSetting::current()->resolveWalletId($order->payment_method);
+
+        CashLedger::create([
+            'user_id' => auth()->id(),
+            'wallet_id' => $walletId,
+            'type' => 'in',
+            'category' => 'pesanan_online',
+            'amount' => $order->total_amount,
+            'description' => 'Pesanan Online (' . strtoupper($order->payment_method) . '): ' . $order->order_code . ' (' . $order->customer_name . ')',
+            'reference_type' => PublicOrder::class,
+            'reference_id' => $order->id,
+            'date' => date('Y-m-d'),
+        ]);
     }
 }

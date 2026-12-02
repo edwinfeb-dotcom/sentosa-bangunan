@@ -14,8 +14,8 @@
     <nav class="navbar navbar-expand-lg public-navbar sticky-top py-2 py-lg-3">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ route('catalog.index') }}">
-                <span class="d-inline-flex align-items-center justify-content-center bg-light border rounded-2 p-1" style="width: 40px; height: 40px;">
-                    <img src="{{ asset('images/logo.png') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                <span class="d-inline-flex align-items-center justify-content-center bg-white border rounded-2 flex-shrink-0" style="width: 64px; height: 42px; padding: 3px 5px;">
+                    <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </span>
                 <span style="line-height: 1.15;">
                     <span class="fw-bold text-dark d-block" style="font-size: 1rem; letter-spacing: -0.02em;">Sentosa Bangunan</span>

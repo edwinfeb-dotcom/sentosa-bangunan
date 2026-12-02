@@ -20,7 +20,7 @@ class AccessController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
-            'role' => 'required|in:owner,admin,kasir,gudang,driver,karyawan',
+            'role' => 'required|in:owner,admin,super_admin,kasir,gudang,driver,karyawan',
             'password' => 'required|string|min:4',
         ]);
 
@@ -33,13 +33,13 @@ class AccessController extends Controller
             'daily_salary' => 100000,
         ]);
 
-        return redirect()->route('setting.access.index')->with('success', 'Akun ' . $request->name . ' (' . strtoupper($request->role) . ') berhasil dibuat.');
+        return redirect()->route('setting.access.index')->with('success', 'Akun ' . $request->name . ' (' . User::roleLabel($request->role) . ') berhasil dibuat.');
     }
 
     public function update(Request $request, User $user)
     {
         $request->validate([
-            'role' => 'required|in:owner,admin,kasir,gudang,driver,karyawan',
+            'role' => 'required|in:owner,admin,super_admin,kasir,gudang,driver,karyawan',
             'password' => 'nullable|min:4',
         ]);
 

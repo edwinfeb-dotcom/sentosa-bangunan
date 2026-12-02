@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Hr;
 
+use App\Exports\PayrollExport;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\CashLedger;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\Wallet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PayrollController extends Controller
 {
@@ -213,26 +215,9 @@ class PayrollController extends Controller
         }
         $rows = $query->get();
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Karyawan', 'Role', 'Periode', 'Hadir', 'Alpha', 'Gaji Pokok/Lembur', 'Bonus', 'Pot. Alpha', 'Pot. Kasbon', 'Gaji Bersih', 'Status']);
-            foreach ($rows as $p) {
-                fputcsv($out, [
-                    $p->user->name ?? '-',
-                    $p->user->role ?? '-',
-                    "{$p->month}/{$p->year}",
-                    $p->present_days,
-                    $p->alpha_days,
-                    $p->basic_salary,
-                    $p->allowance,
-                    $p->alpha_deduction,
-                    $p->debt_deduction,
-                    $p->net_salary,
-                    $p->status,
-                ]);
-            }
-            fclose($out);
-        }, 'Rekap_Payroll_' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Excel::download(
+            new PayrollExport($rows),
+            'Rekap_Payroll_' . date('Y-m-d') . '.xlsx'
+        );
     }
 }
