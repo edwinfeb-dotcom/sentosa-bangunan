@@ -5,14 +5,16 @@
 @section('content')
 <div class="row justify-content-center">
     <div class="col-lg-9">
-        <div class="d-flex align-items-center justify-content-between mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
             <div class="d-flex align-items-center gap-3">
                 <a href="{{ route('daily-reports.index') }}" class="btn btn-light border btn-sm">
                     <i class="ph ph-arrow-left"></i>
                 </a>
                 <div>
-                    <h4 class="fw-bold mb-0 text-dark">Form Laporan Harian (8 Langkah)</h4>
-                    <p class="text-muted small mb-0">Lengkapi setiap bagian dan centang daftar tugas harian toko.</p>
+                    <h4 class="fw-bold mb-0 text-dark">Form Laporan Harian</h4>
+                    <p class="text-muted small mb-0">
+                        Disesuaikan untuk peran <strong class="text-dark">{{ $roleDisplayName }}</strong> ({{ $visibleSectionCount }} bagian tugas).
+                    </p>
                 </div>
             </div>
             @if(in_array(auth()->user()->role, ['owner', 'admin']))
@@ -38,14 +40,18 @@
             </div>
 
             <div class="accordion" id="reportAccordion">
+                @if(!empty($sectionRules['piket']))
                 <!-- Step 1 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step1">
-                            <i class="ph ph-broom me-2 text-primary"></i> 1. Piket, Kebersihan & Display
+                        <button class="accordion-button {{ $firstOpenSection === 'piket' ? '' : 'collapsed' }} fw-bold justify-content-between" type="button" data-bs-toggle="collapse" data-bs-target="#step1">
+                            <span><i class="ph ph-broom me-2 text-primary"></i> 1. Piket, Kebersihan &amp; Display</span>
+                            <span class="badge ms-2 {{ $sectionRules['piket'] === 'required' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary' }}" style="font-size: 0.7rem;">
+                                {{ $sectionRules['piket'] === 'required' ? 'Wajib' : 'Opsional' }}
+                            </span>
                         </button>
                     </h2>
-                    <div id="step1" class="accordion-collapse collapse show" data-bs-parent="#reportAccordion">
+                    <div id="step1" class="accordion-collapse collapse {{ $firstOpenSection === 'piket' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
                             @if(!empty($templates['piket']))
                                 <div class="bg-light rounded p-3 mb-3">
@@ -61,22 +67,25 @@
                                     @endforeach
                                 </div>
                             @endif
-                            <label class="form-label small text-muted">Catatan Piket & Display</label>
-                            <textarea class="form-control" name="piket" rows="2" placeholder="Contoh: Lantai sudah disapu, display semen & cat rapi..." required>{{ old('piket') }}</textarea>
+                            <label class="form-label small text-muted">Catatan Piket &amp; Display</label>
+                            <textarea class="form-control" name="piket" rows="2" placeholder="Contoh: Lantai sudah disapu, display semen &amp; cat rapi..." @if($sectionRules['piket'] === 'required') required @endif>{{ old('piket') }}</textarea>
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['kasir']))
                 <!-- Step 2 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step2">
-                            <i class="ph ph-cash-register me-2 text-success"></i> 2. Laporan Uang Kasir
+                        <button class="accordion-button {{ $firstOpenSection === 'kasir' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step2">
+                            <span><i class="ph ph-cash-register me-2 text-success"></i> 2. Laporan Uang Kasir</span>
+                            <span class="badge ms-2 bg-danger bg-opacity-10 text-danger" style="font-size: 0.7rem;">Wajib</span>
                         </button>
                     </h2>
-                    <div id="step2" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step2" class="accordion-collapse collapse {{ $firstOpenSection === 'kasir' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body bg-light">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                 <span class="small text-muted">Isi manual sesuai fisik kasir atau tarik otomatis dari POS hari ini:</span>
                                 <button type="button" class="btn btn-sm btn-outline-primary" @click="fetchPosSummary()">
                                     <i class="ph ph-magic-wand"></i> Isi Otomatis dari POS
@@ -92,7 +101,7 @@
                                     <input type="number" class="form-control" name="uang_besar" x-model.number="uangBesar" min="0" required>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small">Transfer (Rp)</label>
+                                    <label class="form-label small">Transfer / QRIS (Rp)</label>
                                     <input type="number" class="form-control" name="transfer" x-model.number="transfer" min="0" required>
                                 </div>
                             </div>
@@ -104,30 +113,40 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['barang_datang']))
                 <!-- Step 3 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step3">
-                            <i class="ph ph-truck me-2 text-warning"></i> 3. Barang Datang & Supplier
+                        <button class="accordion-button {{ $firstOpenSection === 'barang_datang' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step3">
+                            <span><i class="ph ph-truck me-2 text-warning"></i> 3. Barang Datang &amp; Supplier</span>
+                            <span class="badge ms-2 {{ $sectionRules['barang_datang'] === 'required' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary' }}" style="font-size: 0.7rem;">
+                                {{ $sectionRules['barang_datang'] === 'required' ? 'Wajib' : 'Opsional' }}
+                            </span>
                         </button>
                     </h2>
-                    <div id="step3" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step3" class="accordion-collapse collapse {{ $firstOpenSection === 'barang_datang' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
-                            <label class="form-label small text-muted">Catatan pesanan, penerimaan barang & nota supplier</label>
-                            <textarea class="form-control" name="barang_datang" rows="2" placeholder="Contoh: Semen 50 sak diterima dari PT ABC, atau Tidak ada barang datang..." required>{{ old('barang_datang') }}</textarea>
+                            <label class="form-label small text-muted">Catatan pesanan, penerimaan barang &amp; nota supplier</label>
+                            <textarea class="form-control" name="barang_datang" rows="2" placeholder="Contoh: Semen 50 sak diterima dari PT ABC, atau Tidak ada barang datang..." @if($sectionRules['barang_datang'] === 'required') required @endif>{{ old('barang_datang') }}</textarea>
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['cek_aset']))
                 <!-- Step 4 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step4">
-                            <i class="ph ph-shield-check me-2 text-info"></i> 4. Pemeriksaan Aset & Kendaraan
+                        <button class="accordion-button {{ $firstOpenSection === 'cek_aset' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step4">
+                            <span><i class="ph ph-shield-check me-2 text-info"></i> 4. Pemeriksaan Aset &amp; Kendaraan</span>
+                            <span class="badge ms-2 {{ $sectionRules['cek_aset'] === 'required' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary' }}" style="font-size: 0.7rem;">
+                                {{ $sectionRules['cek_aset'] === 'required' ? 'Wajib' : 'Opsional' }}
+                            </span>
                         </button>
                     </h2>
-                    <div id="step4" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step4" class="accordion-collapse collapse {{ $firstOpenSection === 'cek_aset' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
                             @if(!empty($templates['cek_aset']))
                                 <div class="bg-light rounded p-3 mb-3">
@@ -143,35 +162,56 @@
                                     @endforeach
                                 </div>
                             @endif
-                            <label class="form-label small text-muted">Kondisi Kendaraan & Aset Toko</label>
-                            <textarea class="form-control" name="cek_aset" rows="2" placeholder="Contoh: Komputer kasir, printer, dan truk aman..." required>{{ old('cek_aset') }}</textarea>
+                            <label class="form-label small text-muted">
+                                @if(auth()->user()->role === 'driver')
+                                    Kondisi Kendaraan Armada (BBM, Ban, Oli, Kilometer)
+                                @elseif(auth()->user()->role === 'kasir')
+                                    Kondisi Perangkat Kasir (PC, Scanner Barcode, Printer Thermal, Laci Uang)
+                                @else
+                                    Kondisi Kendaraan &amp; Aset Toko
+                                @endif
+                            </label>
+                            <textarea class="form-control" name="cek_aset" rows="2" placeholder="Contoh: Semua peralatan dan unit dalam kondisi aman..." @if($sectionRules['cek_aset'] === 'required') required @endif>{{ old('cek_aset') }}</textarea>
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['absensi']))
                 <!-- Step 5 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step5">
-                            <i class="ph ph-users me-2 text-danger"></i> 5. Ringkasan Absensi & Lembur
+                        <button class="accordion-button {{ $firstOpenSection === 'absensi' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step5">
+                            <span>
+                                <i class="ph ph-users me-2 text-danger"></i>
+                                {{ auth()->user()->role === 'driver' ? '5. Ringkasan Retase, Jam Jalan & Lembur Driver' : '5. Ringkasan Absensi & Lembur' }}
+                            </span>
+                            <span class="badge ms-2 {{ $sectionRules['absensi'] === 'required' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary' }}" style="font-size: 0.7rem;">
+                                {{ $sectionRules['absensi'] === 'required' ? 'Wajib' : 'Opsional' }}
+                            </span>
                         </button>
                     </h2>
-                    <div id="step5" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step5" class="accordion-collapse collapse {{ $firstOpenSection === 'absensi' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
-                            <label class="form-label small text-muted">Kehadiran, jam pulang, retase driver, atau catatan pinjaman</label>
-                            <textarea class="form-control" name="absensi" rows="2" placeholder="Contoh: Hadir 4 karyawan, semua tepat waktu..." required>{{ old('absensi') }}</textarea>
+                            <label class="form-label small text-muted">
+                                {{ auth()->user()->role === 'driver' ? 'Catatan jumlah ritase pengiriman, rute tujuan, jam pulang & lembur bongkar' : 'Kehadiran staf, jam pulang, retase driver, atau catatan izin/lembur' }}
+                            </label>
+                            <textarea class="form-control" name="absensi" rows="2" placeholder="{{ auth()->user()->role === 'driver' ? 'Contoh: 3 trip area Ngabang selesai jam 16.30, aman...' : 'Contoh: Hadir lengkap, semua tepat waktu...' }}" @if($sectionRules['absensi'] === 'required') required @endif>{{ old('absensi') }}</textarea>
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['foto']))
                 <!-- Step 6 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step6">
-                            <i class="ph ph-camera me-2 text-secondary"></i> 6. Dokumentasi Foto (Maks 3 Foto)
+                        <button class="accordion-button {{ $firstOpenSection === 'foto' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step6">
+                            <span><i class="ph ph-camera me-2 text-secondary"></i> 6. Dokumentasi Foto (Maks 3 Foto)</span>
+                            <span class="badge ms-2 bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.7rem;">Opsional</span>
                         </button>
                     </h2>
-                    <div id="step6" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step6" class="accordion-collapse collapse {{ $firstOpenSection === 'foto' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
                             <div class="row g-3">
                                 <div class="col-md-4">
@@ -190,15 +230,20 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if(!empty($sectionRules['ceklis_sore']))
                 <!-- Step 7 -->
                 <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
                     <h2 class="accordion-header">
-                        <button class="accordion-button collapsed fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step7">
-                            <i class="ph ph-check-square-offset me-2 text-dark"></i> 7. Daftar Ceklis Pagi & Sore
+                        <button class="accordion-button {{ $firstOpenSection === 'ceklis_sore' ? '' : 'collapsed' }} fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#step7">
+                            <span><i class="ph ph-check-square-offset me-2 text-dark"></i> 7. Daftar Ceklis Pagi &amp; Sore</span>
+                            <span class="badge ms-2 {{ $sectionRules['ceklis_sore'] === 'required' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-secondary bg-opacity-10 text-secondary' }}" style="font-size: 0.7rem;">
+                                {{ $sectionRules['ceklis_sore'] === 'required' ? 'Wajib' : 'Opsional' }}
+                            </span>
                         </button>
                     </h2>
-                    <div id="step7" class="accordion-collapse collapse" data-bs-parent="#reportAccordion">
+                    <div id="step7" class="accordion-collapse collapse {{ $firstOpenSection === 'ceklis_sore' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
                             @if(!empty($templates['ceklis_pagi']) || !empty($templates['ceklis_sore']))
                                 <div class="row g-3 mb-3">
@@ -222,10 +267,11 @@
                                 </div>
                             @endif
                             <label class="form-label small text-muted">Catatan Standar Penutupan Toko</label>
-                            <textarea class="form-control" name="ceklis_sore" rows="2" placeholder="Contoh: Rolling door terkunci, AC dan lampu sudah dimatikan..." required>{{ old('ceklis_sore') }}</textarea>
+                            <textarea class="form-control" name="ceklis_sore" rows="2" placeholder="Contoh: Rolling door terkunci, AC dan lampu sudah dimatikan..." @if($sectionRules['ceklis_sore'] === 'required') required @endif>{{ old('ceklis_sore') }}</textarea>
                         </div>
                     </div>
                 </div>
+                @endif
             </div>
 
             <!-- Step 8 -->

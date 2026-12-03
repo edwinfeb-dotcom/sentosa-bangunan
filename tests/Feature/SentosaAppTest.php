@@ -973,15 +973,25 @@ class SentosaAppTest extends TestCase
     public function test_qr_web_pelanggan_inventory_opname_fleet_customer_deposit_pos_and_owner_project(): void
     {
         $owner = $this->createStaffUser('owner');
+        $admin = $this->createStaffUser('admin');
+        $superAdmin = $this->createStaffUser('super_admin');
         $kasir = $this->createStaffUser('kasir');
         $karyawan = $this->createStaffUser('karyawan');
+        $gudang = $this->createStaffUser('gudang');
+        $driver = $this->createStaffUser('driver');
 
-        // 1. QR Web Pelanggan bisa dibuka Owner, Kasir, maupun Karyawan
-        foreach ([$owner, $kasir, $karyawan] as $staff) {
+        // 1. QR Web Pelanggan hanya untuk Owner, Kepala Toko, Super Admin, & Kasir
+        foreach ([$owner, $admin, $superAdmin, $kasir] as $staff) {
             $this->actingAs($staff)->get(route('catalog.qr'))
                 ->assertStatus(200)
                 ->assertSee('QR Web Pelanggan')
                 ->assertSee(route('catalog.index'));
+        }
+        $this->actingAs($karyawan)->get(route('hr.attendance.index'))
+            ->assertStatus(200)
+            ->assertDontSee('QR Web Pelanggan');
+        foreach ([$karyawan, $gudang, $driver] as $restricted) {
+            $this->actingAs($restricted)->get(route('catalog.qr'))->assertStatus(403);
         }
 
         // 2. Inventori Kartu Stok & Stock Opname
@@ -2148,5 +2158,289 @@ class SentosaAppTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
         $this->assertNull(Wallet::find($unusedBank->id));
+    }
+
+    public function test_daily_report_form_and_visibility_filtered_per_role(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $kasir = $this->createStaffUser('kasir');
+        $gudang = $this->createStaffUser('gudang');
+        $driver = $this->createStaffUser('driver');
+        $karyawan = $this->createStaffUser('karyawan');
+
+        // 1. Karyawan biasa: hanya Piket, Foto, Ceklis Sore; tanpa Kasir, Barang Datang, Aset, Absensi
+        $this->actingAs($karyawan)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('1. Piket, Kebersihan')
+            ->assertSee('7. Daftar Ceklis Pagi')
+            ->assertDontSee('2. Laporan Uang Kasir')
+            ->assertDontSee('3. Barang Datang')
+            ->assertDontSee('4. Pemeriksaan Aset')
+            ->assertDontSee('5. Ringkasan Absensi');
+
+        $this->getJson(route('daily-reports.pos-summary'))->assertStatus(403);
+        $this->get(route('daily-reports.export'))->assertStatus(403);
+
+        $this->post(route('daily-reports.store'), [
+            'date' => date('Y-m-d'),
+            'piket' => 'Display depan bersih dan rapi',
+            'ceklis_sore' => 'Pintu kaca terkunci, lampu padam',
+            'uang_besar' => 9999999, // coba tamper field kasir -> harus diabaikan
+        ])->assertRedirect(route('daily-reports.index'));
+
+        $karyawanReport = \App\Models\DailyReport::where('user_id', $karyawan->id)->latest('id')->firstOrFail();
+        $this->assertEquals(0, (float) ($karyawanReport->report_data['laporan_kasir']['total_kasir'] ?? -1));
+        $this->assertNull($karyawanReport->report_data['barang_datang']);
+
+        // 2. Kasir: wajib Uang Kasir & Ceklis Sore, tanpa Barang Datang/Absensi
+        $this->actingAs($kasir)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('2. Laporan Uang Kasir')
+            ->assertSee('7. Daftar Ceklis Pagi')
+            ->assertDontSee('3. Barang Datang')
+            ->assertDontSee('5. Ringkasan Absensi');
+
+        $this->getJson(route('daily-reports.pos-summary'))->assertStatus(200);
+        $this->get(route('daily-reports.export'))->assertStatus(403);
+
+        $this->post(route('daily-reports.store'), [
+            'date' => date('Y-m-d'),
+            'uang_kecil' => 200000,
+            'uang_besar' => 1500000,
+            'transfer' => 300000,
+            'ceklis_sore' => 'Kasir tutup & laci aman',
+        ])->assertRedirect(route('daily-reports.index'));
+
+        $kasirReport = \App\Models\DailyReport::where('user_id', $kasir->id)->latest('id')->firstOrFail();
+        $this->assertEquals(2000000.0, (float) $kasirReport->report_data['laporan_kasir']['total_kasir']);
+
+        // 3. Gudang: tanpa Laporan Uang Kasir & Absensi
+        $this->actingAs($gudang)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('3. Barang Datang')
+            ->assertSee('4. Pemeriksaan Aset')
+            ->assertDontSee('2. Laporan Uang Kasir')
+            ->assertDontSee('5. Ringkasan Absensi');
+
+        $this->getJson(route('daily-reports.pos-summary'))->assertStatus(403);
+
+        $this->post(route('daily-reports.store'), [
+            'date' => date('Y-m-d'),
+            'piket' => 'Rak semen dirapikan',
+            'barang_datang' => '50 Sak Semen Tiga Roda masuk',
+            'cek_aset' => 'Troli dan timbangan aman',
+            'ceklis_sore' => 'Gembok gudang terkunci',
+        ])->assertRedirect(route('daily-reports.index'));
+
+        // 4. Driver: hanya Kendaraan, Retase/Jam Jalan & Foto
+        $this->actingAs($driver)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('4. Pemeriksaan Aset')
+            ->assertSee('5. Ringkasan Retase')
+            ->assertDontSee('1. Piket, Kebersihan')
+            ->assertDontSee('2. Laporan Uang Kasir')
+            ->assertDontSee('3. Barang Datang')
+            ->assertDontSee('7. Daftar Ceklis Pagi');
+
+        $this->post(route('daily-reports.store'), [
+            'date' => date('Y-m-d'),
+            'cek_aset' => 'Pickup L300 aman, BBM terisi',
+            'absensi' => '4 trip pengiriman selesai jam 16:45',
+        ])->assertRedirect(route('daily-reports.index'));
+
+        // 5. Super Admin: melihat laporan masuk di index TANPA kolom/nominal Total Kasir, & form tanpa Laporan Uang Kasir
+        $this->actingAs($superAdmin)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('5. Ringkasan Absensi')
+            ->assertDontSee('2. Laporan Uang Kasir');
+
+        $this->getJson(route('daily-reports.pos-summary'))->assertStatus(403);
+        $this->get(route('daily-reports.export'))->assertStatus(403);
+
+        $this->get(route('daily-reports.index'))
+            ->assertStatus(200)
+            ->assertSee($driver->name)
+            ->assertDontSee('Total Kasir')
+            ->assertDontSee('Rp 2.000.000');
+
+        // 6. Karyawan hanya melihat laporannya sendiri (tidak lihat nominal kasir)
+        $this->actingAs($karyawan)
+            ->get(route('daily-reports.index'))
+            ->assertStatus(200)
+            ->assertSee($karyawan->name)
+            ->assertDontSee('Total Kasir')
+            ->assertDontSee('Rp 2.000.000');
+
+        // 7. Owner melihat semua laporan lengkap + Total Kasir + bisa Export Excel
+        $this->actingAs($owner)
+            ->get(route('daily-reports.index'))
+            ->assertStatus(200)
+            ->assertSee('Total Kasir')
+            ->assertSee('Rp 2.000.000')
+            ->assertSee($driver->name);
+        $this->get(route('daily-reports.export'))->assertStatus(200);
+    }
+
+    public function test_role_route_and_ui_boundaries_hardened(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $gudang = $this->createStaffUser('gudang');
+        $driver = $this->createStaffUser('driver');
+        $karyawan = $this->createStaffUser('karyawan');
+
+        $cust = Customer::create([
+            'name' => 'Pelanggan Audit Role',
+            'type' => 'reguler',
+            'phone' => '081344455566',
+            'is_active' => true,
+        ]);
+
+        // 1. Karyawan: sidebar bersih tanpa link kembar Beranda Karyawan & rute operasional diblokir 403
+        $this->actingAs($karyawan)
+            ->get(route('hr.attendance.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Beranda Karyawan')
+            ->assertDontSee('QR Web Pelanggan');
+
+        $this->get(route('public-orders.index'))->assertStatus(403);
+        $this->get(route('master.products.index'))->assertStatus(403);
+        $this->get(route('master.customers.index'))->assertStatus(403);
+        $this->get(route('inventory.po.index'))->assertStatus(403);
+        $this->get(route('reports.sales.index'))->assertStatus(403);
+        $this->get(route('fleet.jobs.index'))->assertStatus(403);
+        $this->get(route('project.projects.index'))->assertStatus(403);
+
+        // 2. Driver: sidebar tanpa Aset & Peralatan, Daftar Armada read-only, aset/proyek/produk/orders/sales -> 403
+        $this->actingAs($driver)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertDontSee('Aset &amp; Peralatan', false);
+
+        $this->get(route('fleet.vehicles.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Tambah Kendaraan');
+
+        $this->get(route('fleet.jobs.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Buat Perjalanan')
+            ->assertDontSee('Laba Bersih Angkutan');
+
+        $this->get(route('fleet.assets.index'))->assertStatus(403);
+        $this->get(route('fleet.vehicles.create'))->assertStatus(403);
+        $this->get(route('fleet.jobs.create'))->assertStatus(403);
+        $this->get(route('project.projects.index'))->assertStatus(403);
+        $this->get(route('public-orders.index'))->assertStatus(403);
+        $this->get(route('master.products.index'))->assertStatus(403);
+        $this->get(route('reports.sales.index'))->assertStatus(403);
+
+        // 3. Gudang: tidak boleh buka Proyek, Register Aset, atau Laporan Penjualan
+        $this->actingAs($gudang);
+        $this->get(route('project.projects.index'))->assertStatus(403);
+        $this->get(route('fleet.assets.index'))->assertStatus(403);
+        $this->get(route('reports.sales.index'))->assertStatus(403);
+
+        // 4. Super Admin: Dashboard tanpa Tren Omzet, Sales Report tanpa Total Omzet/Export, Customer tanpa Catat Bon/Deposit
+        $this->actingAs($superAdmin)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertDontSee('Tren Omzet 7 Hari Terakhir');
+
+        $this->get(route('reports.sales.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Total Omzet Penjualan')
+            ->assertDontSee('Export Excel (.xlsx)');
+        $this->get(route('reports.sales.export'))->assertStatus(403);
+
+        $this->get(route('master.customers.show', $cust->id))
+            ->assertStatus(200)
+            ->assertDontSee('Top Up Deposit')
+            ->assertDontSee('Catat / Lunasi Bon');
+
+        $this->post(route('master.customers.debt', $cust->id), [])->assertStatus(403);
+        $this->post(route('master.customers.deposit', $cust->id), [])->assertStatus(403);
+
+        // 5. Owner tetap bisa melihat kartu Penjualan Transfer & QRIS di Dashboard
+        $this->actingAs($owner)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Penjualan Transfer &amp; QRIS (POS)', false);
+    }
+
+    public function test_login_rate_limit_self_password_change_and_gudang_products_link(): void
+    {
+        \Illuminate\Support\Facades\RateLimiter::clear('staff-login:limit_staff@sentosa.test|127.0.0.1');
+        \Illuminate\Support\Facades\RateLimiter::clear('customer-login:limit_buyer@sentosa.test|127.0.0.1');
+
+        $staff = User::create([
+            'name' => 'Staff Uji Sandi',
+            'email' => 'limit_staff@sentosa.test',
+            'password' => Hash::make('password'),
+            'role' => 'kasir',
+        ]);
+        $buyer = User::create([
+            'name' => 'Buyer Uji Limit',
+            'email' => 'limit_buyer@sentosa.test',
+            'password' => Hash::make('password'),
+            'role' => 'pelanggan',
+        ]);
+
+        // 1. Pembatas percobaan login salah (5x gagal -> blok sementara)
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login'), [
+                'email' => $staff->email,
+                'password' => 'salah-terus',
+            ])->assertSessionHasErrors('email');
+        }
+        $this->post(route('login'), [
+            'email' => $staff->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+        $this->assertStringContainsString('Terlalu banyak percobaan login gagal', session('errors')->first('email'));
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('customer.login'), [
+                'email' => $buyer->email,
+                'password' => 'salah-terus',
+            ])->assertSessionHasErrors('email');
+        }
+        $this->post(route('customer.login'), [
+            'email' => $buyer->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+
+        // 2. Staff dapat ganti password sendiri tanpa lewat Owner
+        $this->actingAs($staff)
+            ->get(route('profile.password'))
+            ->assertStatus(200)
+            ->assertSee('Ganti Password Saya');
+
+        $this->put(route('profile.password.update'), [
+            'current_password' => 'bukan-password',
+            'password' => 'SandiBaru123',
+            'password_confirmation' => 'SandiBaru123',
+        ])->assertSessionHasErrors('current_password');
+
+        $this->put(route('profile.password.update'), [
+            'current_password' => 'password',
+            'password' => 'SandiBaru123',
+            'password_confirmation' => 'SandiBaru123',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertTrue(Hash::check('SandiBaru123', $staff->fresh()->password));
+
+        // 3. Gudang melihat tautan Produk & Barcode di sidebarnya
+        $gudang = $this->createStaffUser('gudang');
+        $this->actingAs($gudang)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Produk &amp; Barcode', false)
+            ->assertSee('Ganti Password');
     }
 }

@@ -94,7 +94,7 @@
     </div>
     <div class="col-6 col-xl-3">
         <div class="stat-card" style="background-color: var(--sb-sidebar-bg);">
-            <div class="stat-label">Penjualan Transfer (POS)</div>
+            <div class="stat-label">Penjualan Transfer &amp; QRIS (POS)</div>
             <div class="stat-value fs-5">Rp {{ number_format($kasBank, 0, ',', '.') }}</div>
         </div>
     </div>
@@ -160,9 +160,9 @@
 </div>
 @endif
 
-<!-- Progress Target Penjualan + Tren 7 Hari -->
+<!-- Progress Target Penjualan + Tren 7 Hari (Non-SuperAdmin) -->
+@if(!$isSuperAdmin)
 <div class="row g-4 mb-4">
-    @if(!$isSuperAdmin)
     <div class="col-lg-5">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -232,9 +232,8 @@
             </div>
         </div>
     </div>
-    @endif
 
-    <div class="{{ $isSuperAdmin ? 'col-12' : 'col-lg-7' }}">
+    <div class="col-lg-7">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="ph ph-chart-bar text-accent me-2"></i>Tren Omzet 7 Hari Terakhir</span>
@@ -261,6 +260,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <div class="row g-4 mb-4">
     <div class="col-lg-6">

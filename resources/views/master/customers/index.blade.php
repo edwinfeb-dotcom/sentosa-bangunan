@@ -129,13 +129,15 @@
                             <a href="{{ route('master.customers.show', $customer->id) }}" class="btn btn-sm btn-light border" title="Detail &amp; Riwayat">
                                 <i class="ph ph-eye text-dark"></i>
                             </a>
+                            @if(!auth()->user()->isSuperAdmin())
                             <button type="button" class="btn btn-sm btn-light border text-success" data-bs-toggle="modal" data-bs-target="#depositModal{{ $customer->id }}" title="Top Up Deposit">
                                 <i class="ph ph-wallet"></i>
                             </button>
+                            @endif
                             <a href="{{ route('master.customers.edit', $customer->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('master.customers.destroy', $customer->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus pelanggan ini?')">
+                            <form action="{{ route('master.customers.destroy', $customer->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus pelanggan ini?" data-sb-item="{{ $customer->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
@@ -161,6 +163,7 @@
     @endif
 </div>
 
+@if(in_array(auth()->user()->role, ['owner', 'admin', 'kasir'], true))
 <!-- Modals rendered cleanly outside table -->
 @foreach($customers as $customer)
 <div class="modal fade" id="depositModal{{ $customer->id }}" tabindex="-1" aria-hidden="true">
@@ -191,6 +194,7 @@
     </div>
 </div>
 @endforeach
+@endif
 
 <!-- Modal Import Pelanggan Excel -->
 <div class="modal fade" id="importCustomersModal" tabindex="-1" aria-hidden="true">

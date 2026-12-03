@@ -84,7 +84,7 @@
                             <a href="{{ route('setting.backup.download-file', $bf['name']) }}" class="btn btn-sm btn-light border text-primary py-0 px-2">
                                 <i class="ph ph-download-simple"></i> Unduh
                             </a>
-                            <form action="{{ route('setting.backup.delete-file', $bf['name']) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus file backup ini?')">
+                            <form action="{{ route('setting.backup.delete-file', $bf['name']) }}" method="POST" class="d-inline" data-sb-confirm="Hapus file backup ini?" data-sb-item="{{ $bf['name'] }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border text-danger py-0 px-2">

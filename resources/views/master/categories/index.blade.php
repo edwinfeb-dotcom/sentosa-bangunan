@@ -42,7 +42,7 @@
                             <a href="{{ route('master.categories.edit', $category->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('master.categories.destroy', $category->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus kategori ini?')">
+                            <form action="{{ route('master.categories.destroy', $category->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus kategori ini?" data-sb-item="{{ $category->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">

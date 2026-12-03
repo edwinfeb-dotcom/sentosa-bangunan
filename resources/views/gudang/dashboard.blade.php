@@ -88,7 +88,8 @@
                 <a href="{{ route('inventory.po.index') }}" class="small text-decoration-none fw-semibold text-primary">Lihat Semua</a>
             </div>
             <div class="card-body p-0">
-                <table class="table">
+                <div class="table-responsive">
+                    <table class="table">
                     <tbody>
                         @forelse($pendingPOs as $po)
                             <tr>
@@ -97,7 +98,12 @@
                                     <small class="text-muted">{{ $po->supplier->name ?? '-' }}</small>
                                 </td>
                                 <td class="text-end">
-                                    <form action="{{ route('inventory.po.receive', $po->id) }}" method="POST" onsubmit="return confirm('Terima semua barang untuk PO ini?')">
+                                    <form action="{{ route('inventory.po.receive', $po->id) }}" method="POST"
+                                          data-sb-confirm="Terima semua barang untuk PO ini?"
+                                          data-sb-variant="warning"
+                                          data-sb-badge="TERIMA BARANG PO"
+                                          data-sb-title="Konfirmasi Penerimaan PO"
+                                          data-sb-btn="Ya, Terima Semua">
                                         @csrf
                                         <button type="submit" class="btn btn-sm btn-success">Terima</button>
                                     </form>
@@ -108,6 +114,7 @@
                         @endforelse
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
 

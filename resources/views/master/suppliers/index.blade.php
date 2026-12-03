@@ -46,7 +46,7 @@
                             <a href="{{ route('master.suppliers.edit', $supplier->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('master.suppliers.destroy', $supplier->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus supplier ini?')">
+                            <form action="{{ route('master.suppliers.destroy', $supplier->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus supplier ini?" data-sb-item="{{ $supplier->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">

@@ -87,7 +87,8 @@
                                     </button>
                                 </form>
                                 <form action="{{ route('master.online-users.destroy', $buyer->id) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Yakin ingin menghapus akun pembeli ini?')">
+                                      data-sb-confirm="Yakin ingin menghapus akun pembeli ini?"
+                                      data-sb-item="{{ $buyer->name }} ({{ $buyer->email }})">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-light border" title="Hapus Akun Pembeli">

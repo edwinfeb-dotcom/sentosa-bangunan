@@ -272,7 +272,7 @@
                                         </div>
                                     </td>
                                     <td class="text-end">
-                                        <form action="{{ route('setting.targets.destroy', $t->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus target ini?')">
+                                        <form action="{{ route('setting.targets.destroy', $t->id) }}" method="POST" class="d-inline" data-sb-confirm="Hapus target ini?">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-light border"><i class="ph ph-trash text-danger"></i></button>

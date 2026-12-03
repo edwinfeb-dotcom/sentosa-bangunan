@@ -370,7 +370,10 @@
             }
 
             window.sbConfirm(form.dataset.sbConfirm, {
-                variant: isDeleteMethod ? 'danger' : undefined,
+                variant: form.dataset.sbVariant || (isDeleteMethod ? 'danger' : undefined),
+                title: form.dataset.sbTitle || undefined,
+                badge: form.dataset.sbBadge || undefined,
+                confirmText: form.dataset.sbBtn || undefined,
                 itemName: itemName,
             }).then((ok) => {
                 if (ok) {

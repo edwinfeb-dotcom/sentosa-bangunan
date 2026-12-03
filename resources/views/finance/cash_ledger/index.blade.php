@@ -123,7 +123,7 @@
                         <td class="text-muted">{{ $ledger->user->name ?? '-' }}</td>
                         <td class="text-end d-print-none">
                             @if($ledger->reference_type === null)
-                                <form action="{{ route('finance.cash-ledger.destroy', $ledger->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus catatan kas manual ini?')">
+                                <form action="{{ route('finance.cash-ledger.destroy', $ledger->id) }}" method="POST" class="d-inline" data-sb-confirm="Hapus catatan kas manual ini?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-light border text-danger" title="Hapus Catatan Manual">

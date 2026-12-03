@@ -62,7 +62,12 @@
                                         <a href="{{ route('fleet.jobs.waybill', $job->id) }}" class="btn btn-sm btn-light border me-1">
                                             <i class="ph ph-printer"></i> Surat Jalan
                                         </a>
-                                        <form action="{{ route('fleet.jobs.complete', $job->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Tandai perjalanan ini sudah selesai?')">
+                                        <form action="{{ route('fleet.jobs.complete', $job->id) }}" method="POST" class="d-inline"
+                                              data-sb-confirm="Tandai perjalanan ini sudah selesai?"
+                                              data-sb-variant="warning"
+                                              data-sb-badge="SELESAI ANTAR"
+                                              data-sb-title="Konfirmasi Selesai Pengiriman"
+                                              data-sb-btn="Ya, Tandai Selesai">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-success">Selesai</button>
                                         </form>

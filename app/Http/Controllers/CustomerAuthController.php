@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class CustomerAuthController extends Controller
 {
@@ -30,20 +32,33 @@ class CustomerAuthController extends Controller
             'password' => ['required'],
         ]);
 
+        $throttleKey = 'customer-login:' . Str::lower(trim($credentials['email'])) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'email' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik.",
+            ])->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             if (Auth::user()->role !== 'pelanggan') {
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
+                RateLimiter::hit($throttleKey, 60);
 
                 return back()->withErrors([
                     'email' => 'Akun staff/internal tidak dapat masuk dari halaman pembeli.',
                 ])->onlyInput('email');
             }
 
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
             return redirect()->intended(route('catalog.account'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         return back()->withErrors([
             'email' => 'Email atau password pembeli salah.',

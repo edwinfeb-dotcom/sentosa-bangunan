@@ -13,6 +13,20 @@ x-data="publicCart()" @keydown.window.escape="isCartOpen = false"
         border-bottom: 1px solid var(--sb-border);
         padding: 2.5rem 0;
     }
+    @media (max-width: 767.98px) {
+        .catalog-hero {
+            padding: 1.5rem 0;
+        }
+        .catalog-img-wrap {
+            height: 140px;
+        }
+        .floating-cart-btn {
+            bottom: 16px;
+            right: 16px;
+            padding: 0.68rem 1.05rem;
+            font-size: 0.82rem;
+        }
+    }
     .catalog-hero-aside {
         background-color: var(--sb-surface-muted);
         border: 1px solid var(--sb-border);

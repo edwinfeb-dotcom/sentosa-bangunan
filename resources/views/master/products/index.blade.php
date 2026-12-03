@@ -148,7 +148,7 @@
                             <a href="{{ route('master.products.edit', $product->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('master.products.destroy', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus produk ini?')">
+                            <form action="{{ route('master.products.destroy', $product->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus produk ini?" data-sb-item="{{ $product->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">

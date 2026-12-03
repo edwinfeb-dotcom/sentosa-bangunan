@@ -42,7 +42,12 @@
         <a href="{{ route('hr.attendance.index') }}" class="btn btn-light border">
             <i class="ph ph-arrow-left"></i> Kembali ke Absensi
         </a>
-        <form action="{{ route('hr.attendance.qr-refresh') }}" method="POST" onsubmit="return confirm('Buat QR baru? Kode QR lama di mode ini akan otomatis dinonaktifkan.')">
+        <form action="{{ route('hr.attendance.qr-refresh') }}" method="POST"
+              data-sb-confirm="Buat QR baru? Kode QR lama di mode ini akan otomatis dinonaktifkan."
+              data-sb-variant="warning"
+              data-sb-badge="PERBARUI QR"
+              data-sb-title="Buat QR Absensi Baru"
+              data-sb-btn="Ya, Buat QR Baru">
             @csrf
             <input type="hidden" name="type" value="{{ $mode }}">
             <button type="submit" class="btn btn-outline-primary">

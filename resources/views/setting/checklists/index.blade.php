@@ -74,7 +74,7 @@
                                         <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="modal" data-bs-target="#editChecklistModal{{ $item->id }}">
                                             <i class="ph ph-pencil-simple text-primary"></i>
                                         </button>
-                                        <form action="{{ route('setting.checklists.destroy', $item->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus item ceklis ini?')">
+                                        <form action="{{ route('setting.checklists.destroy', $item->id) }}" method="POST" class="d-inline" data-sb-confirm="Hapus item ceklis ini?" data-sb-item="{{ $item->title }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-light border"><i class="ph ph-trash text-danger"></i></button>

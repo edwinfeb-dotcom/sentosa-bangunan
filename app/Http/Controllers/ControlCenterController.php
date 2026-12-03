@@ -76,7 +76,7 @@ class ControlCenterController extends Controller
         $netMargin = $totalMargin - $totalExpenses;
 
         $kasTunai = (float) $queryDate(Payment::where('method', 'cash'))->sum('amount');
-        $kasBank = (float) $queryDate(Payment::where('method', 'transfer'))->sum('amount');
+        $kasBank = (float) $queryDate(Payment::whereIn('method', ['transfer', 'qris']))->sum('amount');
 
         $salesTarget = SalesTarget::with('focusCategory')->where('month', $now->month)->where('year', $now->year)->first();
         $targetAmount = (float) ($salesTarget->target_amount ?? 0);

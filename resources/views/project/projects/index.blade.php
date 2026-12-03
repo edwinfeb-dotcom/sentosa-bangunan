@@ -76,7 +76,7 @@
                             <a href="{{ route('project.projects.edit', $project->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('project.projects.destroy', $project->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus proyek ini?')">
+                            <form action="{{ route('project.projects.destroy', $project->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus proyek ini?" data-sb-item="{{ $project->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">

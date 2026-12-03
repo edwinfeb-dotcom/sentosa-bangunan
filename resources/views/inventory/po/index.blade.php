@@ -64,7 +64,12 @@
                                     <a href="{{ route('inventory.po.edit', $po->id) }}" class="btn btn-sm btn-light border" title="Edit PO">
                                         <i class="ph ph-pencil-simple text-primary"></i>
                                     </a>
-                                    <form action="{{ route('inventory.po.cancel', $po->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Batalkan PO ini?')">
+                                    <form action="{{ route('inventory.po.cancel', $po->id) }}" method="POST" class="d-inline"
+                                          data-sb-confirm="Batalkan PO ini?"
+                                          data-sb-variant="danger"
+                                          data-sb-badge="BATALKAN PO"
+                                          data-sb-title="Konfirmasi Pembatalan PO"
+                                          data-sb-btn="Ya, Batalkan">
                                         @csrf
                                         <button type="submit" class="btn btn-sm btn-light border text-danger" title="Batalkan PO">
                                             <i class="ph ph-x"></i>
@@ -72,7 +77,12 @@
                                     </form>
                                 @endif
                                 @if(in_array($po->status, ['ordered', 'partial']))
-                                    <form action="{{ route('inventory.po.receive', $po->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Terima sisa barang untuk PO ini? Stok dan Nota Hutang otomatis tercatat.')">
+                                    <form action="{{ route('inventory.po.receive', $po->id) }}" method="POST" class="d-inline"
+                                          data-sb-confirm="Terima sisa barang untuk PO ini? Stok dan Nota Hutang otomatis tercatat."
+                                          data-sb-variant="warning"
+                                          data-sb-badge="TERIMA BARANG PO"
+                                          data-sb-title="Konfirmasi Penerimaan PO"
+                                          data-sb-btn="Ya, Terima Semua">
                                         @csrf
                                         <button type="submit" class="btn btn-sm btn-success">
                                             <i class="ph ph-check-circle"></i> Terima Penuh

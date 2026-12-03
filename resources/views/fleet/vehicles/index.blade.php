@@ -3,14 +3,17 @@
 @section('title', 'Armada Kendaraan')
 
 @section('content')
+@php $canManageVehicles = in_array(auth()->user()->role, ['owner', 'admin', 'super_admin', 'gudang'], true); @endphp
 <div class="page-header">
     <div>
         <h2 class="page-title">Armada Kendaraan</h2>
-        <p class="page-subtitle">Kelola data kendaraan operasional, komersial, dan vendor.</p>
+        <p class="page-subtitle">{{ $canManageVehicles ? 'Kelola data kendaraan operasional, komersial, dan vendor.' : 'Daftar armada & jadwal servis/KIR kendaraan toko.' }}</p>
     </div>
+    @if($canManageVehicles)
     <a href="{{ route('fleet.vehicles.create') }}" class="btn btn-primary">
         <i class="ph ph-plus"></i> Tambah Kendaraan
     </a>
+    @endif
 </div>
 
 <div class="card">
@@ -24,7 +27,7 @@
                         <th>Tipe Armada</th>
                         <th>Servis &amp; Pajak/KIR</th>
                         <th>Status</th>
-                        <th class="text-end">Aksi</th>
+                        @if($canManageVehicles)<th class="text-end">Aksi</th>@endif
                     </tr>
                 </thead>
                 <tbody>
@@ -61,11 +64,12 @@
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Nonaktif</span>
                             @endif
                         </td>
+                        @if($canManageVehicles)
                         <td class="text-end">
                             <a href="{{ route('fleet.vehicles.edit', $vehicle->id) }}" class="btn btn-sm btn-light border" title="Edit">
                                 <i class="ph ph-pencil-simple text-primary"></i>
                             </a>
-                            <form action="{{ route('fleet.vehicles.destroy', $vehicle->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus kendaraan ini?')">
+                            <form action="{{ route('fleet.vehicles.destroy', $vehicle->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus kendaraan ini?" data-sb-item="{{ $vehicle->plate_number }} — {{ $vehicle->name }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
@@ -73,10 +77,11 @@
                                 </button>
                             </form>
                         </td>
+                        @endif
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="{{ $canManageVehicles ? 6 : 5 }}" class="text-center py-5 text-muted">
                             <i class="ph ph-truck fs-1 d-block mb-2 text-secondary opacity-50"></i>
                             Belum ada data kendaraan.
                         </td>

@@ -97,17 +97,11 @@
                     </a>
                 @elseif($userRole === 'karyawan')
                     <div class="sidebar-section-label pt-1">Menu Karyawan</div>
-                    <a href="{{ route('dashboard') }}" class="sidebar-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                        <i class="ph ph-house-line"></i> <span>Beranda Karyawan</span>
-                    </a>
                     <a href="{{ route('hr.attendance.index') }}" class="sidebar-link {{ request()->routeIs('hr.attendance.*') ? 'active' : '' }}">
                         <i class="ph ph-qr-code"></i> <span>Absensi &amp; Scan QR</span>
                     </a>
                     <a href="{{ route('daily-reports.index') }}" class="sidebar-link {{ request()->routeIs('daily-reports.*') ? 'active' : '' }}">
                         <i class="ph ph-clipboard-text"></i> <span>Laporan Harian</span>
-                    </a>
-                    <a href="{{ route('catalog.qr') }}" class="sidebar-link {{ request()->routeIs('catalog.qr') ? 'active' : '' }}">
-                        <i class="ph ph-storefront"></i> <span>QR Web Pelanggan</span>
                     </a>
                 @elseif($userRole === 'gudang')
                     <div class="sidebar-section-label pt-1">Menu Gudang &amp; Stok</div>
@@ -122,6 +116,9 @@
                     </a>
                     <a href="{{ route('inventory.stock.index') }}" class="sidebar-link {{ request()->routeIs('inventory.stock.*') ? 'active' : '' }}">
                         <i class="ph ph-stack"></i> <span>Kartu Stok &amp; Opname</span>
+                    </a>
+                    <a href="{{ route('master.products.index') }}" class="sidebar-link {{ request()->routeIs('master.products.*') ? 'active' : '' }}">
+                        <i class="ph ph-package"></i> <span>Produk &amp; Barcode</span>
                     </a>
                     <a href="{{ route('inventory.po.index') }}" class="sidebar-link {{ request()->routeIs('inventory.po.*') ? 'active' : '' }}">
                         <i class="ph ph-shopping-cart"></i> <span>Purchase Order</span>
@@ -152,10 +149,7 @@
                         <i class="ph ph-map-pin-line"></i> <span>Jadwal Pengiriman</span>
                     </a>
                     <a href="{{ route('fleet.vehicles.index') }}" class="sidebar-link {{ request()->routeIs('fleet.vehicles.*') ? 'active' : '' }}">
-                        <i class="ph ph-car"></i> <span>Master Armada</span>
-                    </a>
-                    <a href="{{ route('fleet.assets.index') }}" class="sidebar-link {{ request()->routeIs('fleet.assets.*') ? 'active' : '' }}">
-                        <i class="ph ph-wrench"></i> <span>Aset &amp; Peralatan</span>
+                        <i class="ph ph-car"></i> <span>Daftar Armada</span>
                     </a>
 
                     <div class="sidebar-section-label">Pribadi</div>
@@ -299,6 +293,11 @@
                     @endif
                     @endif
                 @endif
+
+                <div class="sidebar-section-label">Akun Saya</div>
+                <a href="{{ route('profile.password') }}" class="sidebar-link {{ request()->routeIs('profile.password*') ? 'active' : '' }}">
+                    <i class="ph ph-lock-key"></i> <span>Ganti Password</span>
+                </a>
             </nav>
 
             <div class="sidebar-footer d-none d-lg-flex align-items-center justify-content-between gap-2">
@@ -319,23 +318,23 @@
         <div class="app-main">
             <!-- TOPBAR -->
             <header class="app-topbar d-print-none">
-                <div class="d-flex align-items-center gap-3">
-                    <button type="button" class="btn btn-light border btn-sm d-lg-none" @click="sidebarOpen = true" aria-label="Buka Menu">
+                <div class="d-flex align-items-center gap-2 gap-sm-3 min-w-0 flex-grow-1">
+                    <button type="button" class="btn btn-light border btn-sm d-lg-none flex-shrink-0" @click="sidebarOpen = true" aria-label="Buka Menu">
                         <i class="ph ph-list fs-5"></i>
                     </button>
-                    <h1 class="mb-0 fw-bold text-dark" style="font-size: 1rem; letter-spacing: -0.02em;">@yield('title', 'Sentosa Bangunan')</h1>
+                    <h1 class="mb-0 fw-bold text-dark text-truncate" style="font-size: 1rem; letter-spacing: -0.02em;">@yield('title', 'Sentosa Bangunan')</h1>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0 ms-2">
                     <span class="badge bg-white text-dark border d-none d-md-inline-flex align-items-center gap-1 tabular-nums px-2 py-2" id="topbar-live-clock">
                         <i class="ph ph-clock text-accent"></i>
                         <span>{{ \Carbon\Carbon::now('Asia/Pontianak')->format('H:i:s') }}</span>
                     </span>
 
                     @if(!request()->routeIs('pos.*') && in_array($userRole, ['owner', 'admin', 'super_admin', 'kasir']))
-                        <a href="{{ route('pos.session.index') }}" class="btn btn-primary btn-sm d-none d-sm-inline-flex">
+                        <a href="{{ route('pos.session.index') }}" class="btn btn-primary btn-sm d-inline-flex">
                             <i class="ph ph-desktop"></i>
-                            <span>Buka POS</span>
+                            <span class="d-none d-sm-inline">Buka POS</span>
                         </a>
                     @endif
 
@@ -344,13 +343,16 @@
                         <span>Katalog</span>
                     </a>
 
-                    <div class="d-flex align-items-center gap-2 ps-2 ms-1 border-start">
+                    <div class="d-flex align-items-center gap-1 gap-sm-2 ps-2 ms-1 border-start">
                         <div class="text-end d-none d-md-block" style="line-height: 1.2;">
                             <div class="fw-bold text-dark" style="font-size: 0.82rem;">{{ auth()->user()->name }}</div>
                             <span class="badge bg-light text-dark border text-uppercase" style="font-size: 0.62rem;">
                                 {{ $userRole === 'kasir' ? 'MODE KASIR' : strtoupper(\App\Models\User::roleLabel($userRole)) }}
                             </span>
                         </div>
+                        <a href="{{ route('profile.password') }}" class="btn btn-light border bg-white btn-sm text-secondary" title="Ganti Password Saya">
+                            <i class="ph ph-lock-key"></i>
+                        </a>
                         <form method="POST" action="{{ route('logout') }}" class="mb-0">
                             @csrf
                             <button type="submit" class="btn btn-light border bg-white btn-sm text-danger" title="Keluar / Logout">

@@ -23,4 +23,93 @@ class DailyReport extends Model
     {
         return $this->belongsTo(User::class, 'verified_by');
     }
+
+    /**
+     * Aturan bagian Form Laporan Harian per role ('required', 'optional', atau false).
+     *
+     * @return array<string, string|false>
+     */
+    public static function sectionRulesForRole(?string $role): array
+    {
+        return match ($role) {
+            'karyawan' => [
+                'piket' => 'required',
+                'kasir' => false,
+                'barang_datang' => false,
+                'cek_aset' => false,
+                'absensi' => false,
+                'foto' => 'optional',
+                'ceklis_sore' => 'required',
+            ],
+            'kasir' => [
+                'piket' => 'optional',
+                'kasir' => 'required',
+                'barang_datang' => false,
+                'cek_aset' => 'optional',
+                'absensi' => false,
+                'foto' => 'optional',
+                'ceklis_sore' => 'required',
+            ],
+            'gudang' => [
+                'piket' => 'required',
+                'kasir' => false,
+                'barang_datang' => 'required',
+                'cek_aset' => 'required',
+                'absensi' => false,
+                'foto' => 'optional',
+                'ceklis_sore' => 'required',
+            ],
+            'driver' => [
+                'piket' => false,
+                'kasir' => false,
+                'barang_datang' => false,
+                'cek_aset' => 'required',
+                'absensi' => 'required',
+                'foto' => 'optional',
+                'ceklis_sore' => false,
+            ],
+            'super_admin' => [
+                'piket' => 'required',
+                'kasir' => false,
+                'barang_datang' => 'required',
+                'cek_aset' => 'required',
+                'absensi' => 'required',
+                'foto' => 'optional',
+                'ceklis_sore' => 'required',
+            ],
+            default => [
+                'piket' => 'required',
+                'kasir' => 'required',
+                'barang_datang' => 'required',
+                'cek_aset' => 'required',
+                'absensi' => 'required',
+                'foto' => 'optional',
+                'ceklis_sore' => 'required',
+            ],
+        };
+    }
+
+    public static function canViewCashFigures(?string $role): bool
+    {
+        return in_array($role, ['owner', 'admin', 'kasir'], true);
+    }
+
+    public static function canViewAllReports(?string $role): bool
+    {
+        return in_array($role, ['owner', 'admin', 'super_admin'], true);
+    }
+
+    public static function roleDisplayName(?string $role): string
+    {
+        return match ($role) {
+            'owner' => 'Owner',
+            'admin' => 'Kepala Toko',
+            'super_admin' => 'Super Admin',
+            'kasir' => 'Kasir',
+            'gudang' => 'Gudang',
+            'driver' => 'Driver',
+            'karyawan' => 'Karyawan',
+            default => ucfirst((string) $role),
+        };
+    }
 }

@@ -115,8 +115,14 @@
                                     </a>
                                 @endif
 
-                                @if($order->status !== 'cancelled' && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true))
-                                    <form action="{{ route('public-orders.verify-payment', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Konfirmasi dana {{ strtoupper($order->payment_method) }} Rp {{ number_format($order->total_amount, 0, ',', '.') }} sudah masuk ke rekening/QRIS toko?')">
+                                @if(in_array(auth()->user()->role, ['owner', 'admin', 'kasir'], true) && $order->status !== 'cancelled' && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true))
+                                    <form action="{{ route('public-orders.verify-payment', $order->id) }}" method="POST" class="d-inline"
+                                          data-sb-confirm="Konfirmasi dana {{ strtoupper($order->payment_method) }} Rp {{ number_format($order->total_amount, 0, ',', '.') }} sudah masuk ke rekening/QRIS toko?"
+                                          data-sb-variant="warning"
+                                          data-sb-badge="VERIFIKASI BAYAR"
+                                          data-sb-title="Konfirmasi Pembayaran Masuk"
+                                          data-sb-btn="Ya, Bayar Masuk"
+                                          data-sb-item="{{ $order->order_code }} — {{ $order->customer_name }}">
                                         @csrf
                                         <button type="submit" class="btn btn-sm btn-outline-success fw-semibold" title="Konfirmasi Pembayaran Sudah Masuk">
                                             <i class="ph ph-check-square-offset"></i> Bayar Masuk
@@ -125,7 +131,13 @@
                                 @endif
 
                                 @if($order->status === 'pending')
-                                    <form action="{{ route('public-orders.status', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Kemas pesanan ini? Stok dan Buku Kas akan otomatis diperbarui.')">
+                                    <form action="{{ route('public-orders.status', $order->id) }}" method="POST" class="d-inline"
+                                          data-sb-confirm="Kemas pesanan ini? Stok dan Buku Kas akan otomatis diperbarui."
+                                          data-sb-variant="warning"
+                                          data-sb-badge="KONFIRMASI KEMAS"
+                                          data-sb-title="Proses Kemas Pesanan"
+                                          data-sb-btn="Ya, Kemas Pesanan"
+                                          data-sb-item="{{ $order->order_code }}">
                                         @csrf
                                         <input type="hidden" name="status" value="packed">
                                         <button type="submit" class="btn btn-sm btn-primary">Kemas</button>
@@ -145,7 +157,13 @@
                                 @endif
 
                                 @if(in_array($order->status, ['pending', 'packed', 'shipped']))
-                                    <form action="{{ route('public-orders.status', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Batalkan pesanan ini? Stok & kas akan otomatis dikembalikan jika sudah terpotong.')">
+                                    <form action="{{ route('public-orders.status', $order->id) }}" method="POST" class="d-inline"
+                                          data-sb-confirm="Batalkan pesanan ini? Stok &amp; kas akan otomatis dikembalikan jika sudah terpotong."
+                                          data-sb-variant="danger"
+                                          data-sb-badge="BATALKAN PESANAN"
+                                          data-sb-title="Konfirmasi Pembatalan Pesanan"
+                                          data-sb-btn="Ya, Batalkan"
+                                          data-sb-item="{{ $order->order_code }}">
                                         @csrf
                                         <input type="hidden" name="status" value="cancelled">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Batalkan Pesanan">
@@ -210,7 +228,13 @@
             </div>
             @if(!in_array($order->status, ['completed', 'cancelled']))
             <div class="modal-footer justify-content-between">
-                <form action="{{ route('public-orders.status', $order->id) }}" method="POST" onsubmit="return confirm('Batalkan pesanan ini?')">
+                <form action="{{ route('public-orders.status', $order->id) }}" method="POST"
+                      data-sb-confirm="Batalkan pesanan ini?"
+                      data-sb-variant="danger"
+                      data-sb-badge="BATALKAN PESANAN"
+                      data-sb-title="Konfirmasi Pembatalan Pesanan"
+                      data-sb-btn="Ya, Batalkan"
+                      data-sb-item="{{ $order->order_code }}">
                     @csrf
                     <input type="hidden" name="status" value="cancelled">
                     <button type="submit" class="btn btn-sm btn-outline-danger">Batalkan Pesanan</button>

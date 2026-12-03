@@ -38,6 +38,13 @@ $border-color: #e4e1da;
   display: none !important;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--sb-canvas);
@@ -62,10 +69,15 @@ body {
 .app-shell {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
 }
 
 .app-sidebar {
   width: 264px;
+  max-width: 85vw;
   flex-shrink: 0;
   background-color: var(--sb-sidebar-bg);
   color: var(--sb-ink-secondary);
@@ -75,6 +87,7 @@ body {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   z-index: 1045;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -190,8 +203,23 @@ body {
 .app-main {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
+}
+
+.app-main > main.container-fluid {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card,
+.card-header,
+.card-body,
+.card-footer,
+.page-header > *,
+.row > * {
+  min-width: 0;
 }
 
 .app-topbar {
@@ -572,22 +600,102 @@ body {
 }
 
 .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: #d4d0c7 transparent;
 }
 
+@media (max-width: 767.98px) {
+  .card .card-header {
+    padding: 0.78rem 0.95rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .card .card-body.p-4 {
+    padding: 1rem !important;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .page-header > .d-flex {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .page-header .page-title {
+    font-size: 1.18rem;
+    line-height: 1.28;
+    word-break: break-word;
+  }
+
+  .page-header .page-subtitle {
+    font-size: 0.8rem;
+  }
+
+  .stat-card {
+    padding: 0.85rem 0.9rem;
+  }
+
+  .stat-card .stat-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.04em;
+  }
+
+  .stat-card .stat-value {
+    font-size: 1.02rem;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .stat-card .stat-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+  }
+
+  .table thead th,
+  .table tbody td {
+    padding: 0.65rem 0.75rem;
+    font-size: 0.82rem;
+  }
+
+  .form-control,
+  .form-select {
+    font-size: 16px;
+  }
+
+  .modal-dialog {
+    margin: 0.6rem;
+    max-width: calc(100vw - 1.2rem);
+  }
+
+  .auth-showcase {
+    padding: 1.75rem 1.25rem;
+  }
+}
+
 @media (max-width: 575.98px) {
   .app-topbar {
-    padding: 0 1rem;
+    height: 58px;
+    padding: 0 0.75rem;
   }
-  .page-header {
-    align-items: flex-start;
-  }
-  .page-header .page-title {
-    font-size: 1.2rem;
-  }
+
   .auth-form-card {
-    padding: 1.5rem;
+    padding: 1.35rem;
+  }
+
+  .btn {
+    padding: 0.48rem 0.85rem;
+    font-size: 0.84rem;
   }
 }
 

@@ -173,7 +173,12 @@
                     <a href="{{ route('hr.attendance.qr-kiosk', ['mode' => 'permanent']) }}" class="btn btn-sm btn-primary w-100">
                         <i class="ph ph-printer"></i> Cetak / Download PNG
                     </a>
-                    <form action="{{ route('hr.attendance.qr-refresh') }}" method="POST" onsubmit="return confirm('Reset Poster QR? QR yang sudah dicetak sebelumnya akan berhenti berlaku.')">
+                    <form action="{{ route('hr.attendance.qr-refresh') }}" method="POST"
+                          data-sb-confirm="Reset Poster QR? QR yang sudah dicetak sebelumnya akan berhenti berlaku."
+                          data-sb-variant="warning"
+                          data-sb-badge="RESET QR ABSEN"
+                          data-sb-title="Reset Poster QR Absensi"
+                          data-sb-btn="Ya, Reset QR">
                         @csrf
                         <input type="hidden" name="type" value="permanent">
                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Reset QR Poster">
@@ -257,7 +262,12 @@
             </div>
             <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <small class="text-muted">Tandai otomatis hari kerja lampau (Senin–Sabtu) tanpa absen sebagai Alpha agar terhitung saat generate gaji:</small>
-                <form action="{{ route('hr.attendance.sync-alpha') }}" method="POST" onsubmit="return confirm('Tandai hari kerja lampau yang kosong sebagai Alpha / Bolos untuk bulan terpilih?')">
+                <form action="{{ route('hr.attendance.sync-alpha') }}" method="POST"
+                      data-sb-confirm="Tandai hari kerja lampau yang kosong sebagai Alpha / Bolos untuk bulan terpilih?"
+                      data-sb-variant="warning"
+                      data-sb-badge="REKAP ALPHA"
+                      data-sb-title="Konfirmasi Tandai Alpha"
+                      data-sb-btn="Ya, Tandai Alpha">
                     @csrf
                     <input type="hidden" name="month" value="{{ $recapMonth }}">
                     <input type="hidden" name="year" value="{{ $recapYear }}">

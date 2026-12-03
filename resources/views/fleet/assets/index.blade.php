@@ -79,7 +79,7 @@
                             </td>
                             <td class="text-end">
                                 <a href="{{ route('fleet.assets.edit', $asset->id) }}" class="btn btn-sm btn-light border"><i class="ph ph-pencil-simple text-primary"></i></a>
-                                <form action="{{ route('fleet.assets.destroy', $asset->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus aset ini?')">
+                                <form action="{{ route('fleet.assets.destroy', $asset->id) }}" method="POST" class="d-inline" data-sb-confirm="Hapus aset ini?" data-sb-item="{{ $asset->name }}">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-light border"><i class="ph ph-trash text-danger"></i></button>

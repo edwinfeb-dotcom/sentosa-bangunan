@@ -32,14 +32,14 @@
                 <i class="ph ph-whatsapp-logo"></i> Follow-Up WA
             </a>
         @endif
-        @if(!auth()->user()->isSuperAdmin())
+        @if(in_array(auth()->user()->role, ['owner', 'admin', 'kasir'], true))
         <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#topUpDepositModal">
             <i class="ph ph-wallet"></i> Top Up Deposit
         </button>
-        @endif
         <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#debtModal">
             <i class="ph ph-hand-coins"></i> Catat / Lunasi Bon
         </button>
+        @endif
         <a href="{{ route('master.customers.edit', $customer->id) }}" class="btn btn-light border">
             <i class="ph ph-pencil-simple text-accent"></i> Edit Pelanggan
         </a>
@@ -227,6 +227,7 @@
     </div>
 </div>
 
+@if(in_array(auth()->user()->role, ['owner', 'admin', 'kasir'], true))
 <!-- Modal Top Up Deposit -->
 <div class="modal fade" id="topUpDepositModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -301,4 +302,5 @@
         </div>
     </div>
 </div>
+@endif
 @endsection

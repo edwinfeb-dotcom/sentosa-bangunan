@@ -14,6 +14,7 @@
     }
     body.pos-fullscreen-mode .app-main {
         min-height: 100vh;
+        min-height: 100dvh;
         width: 100%;
     }
     body.pos-fullscreen-mode main.container-fluid {
@@ -34,12 +35,25 @@
         overflow-x: hidden;
     }
     body.pos-fullscreen-mode .pos-catalog-scroll {
-        max-height: calc(100vh - 215px);
+        max-height: calc(100dvh - 215px);
         min-height: 55vh;
     }
     .pos-cart-scroll {
         max-height: 290px;
         overflow-y: auto;
+    }
+    @media (max-width: 991.98px) {
+        body.pos-fullscreen-mode main.container-fluid {
+            padding: 0.5rem 0.65rem !important;
+        }
+        body.pos-fullscreen-mode .pos-catalog-scroll,
+        .pos-catalog-scroll {
+            max-height: 46dvh;
+            min-height: 200px;
+        }
+        .pos-cart-scroll {
+            max-height: 240px;
+        }
     }
     @media (min-width: 992px) {
         body.pos-fullscreen-mode .pos-cart-scroll {
