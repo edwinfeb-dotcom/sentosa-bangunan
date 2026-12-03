@@ -243,6 +243,14 @@
                         <label class="form-label">Nominal Titipan (Rp)</label>
                         <input type="number" name="amount" class="form-control form-control-lg tabular-nums" required min="1">
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Masuk ke Dompet / Rekening</label>
+                        <select name="wallet_id" class="form-select">
+                            @foreach($wallets as $w)
+                                <option value="{{ $w->id }}">{{ $w->name }} ({{ strtoupper($w->type) }})</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <div>
                         <label class="form-label">Keterangan</label>
                         <input type="text" name="description" class="form-control" placeholder="Contoh: Titip uang belanja proyek">

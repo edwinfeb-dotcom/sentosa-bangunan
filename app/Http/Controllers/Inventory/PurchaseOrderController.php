@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\StockLedger;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
+use App\Support\DocumentNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -26,9 +27,7 @@ class PurchaseOrderController extends Controller
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
         $products = Product::where('is_active', true)->orderBy('name')->get();
 
-        $date = date('Ymd');
-        $lastPo = PurchaseOrder::whereDate('created_at', date('Y-m-d'))->count() + 1;
-        $poNumber = 'PO-' . $date . '-' . str_pad($lastPo, 4, '0', STR_PAD_LEFT);
+        $poNumber = DocumentNumber::nextDailyCode(PurchaseOrder::class, 'po_number', 'PO');
 
         return view('inventory.po.form', compact('suppliers', 'products', 'poNumber'));
     }
@@ -36,6 +35,7 @@ class PurchaseOrderController extends Controller
     public function store(Request $request)
     {
         $request->validate([
+            'po_number' => 'nullable|string|max:50|unique:purchase_orders,po_number',
             'supplier_id' => 'required|exists:suppliers,id',
             'order_date' => 'required|date',
             'items' => 'required|array|min:1',
@@ -46,8 +46,13 @@ class PurchaseOrderController extends Controller
 
         try {
             DB::transaction(function () use ($request) {
+                $poNumber = trim((string) ($request->po_number ?? ''));
+                if ($poNumber === '') {
+                    $poNumber = DocumentNumber::nextDailyCode(PurchaseOrder::class, 'po_number', 'PO');
+                }
+
                 $po = PurchaseOrder::create([
-                    'po_number' => $request->po_number,
+                    'po_number' => $poNumber,
                     'supplier_id' => $request->supplier_id,
                     'user_id' => auth()->id(),
                     'order_date' => $request->order_date,
@@ -81,17 +86,19 @@ class PurchaseOrderController extends Controller
 
     public function receive(Request $request, PurchaseOrder $po)
     {
-        if (!in_array($po->status, ['ordered', 'partial'], true)) {
-            return back()->with('error', 'PO ini tidak dalam status yang bisa diterima.');
-        }
-
         try {
             DB::transaction(function () use ($request, $po) {
+                $lockedPo = PurchaseOrder::with('items')->lockForUpdate()->findOrFail($po->id);
+                if (!in_array($lockedPo->status, ['ordered', 'partial'], true)) {
+                    throw new \RuntimeException('PO ini tidak dalam status yang bisa diterima.');
+                }
+
                 $customQtys = $request->input('received_qtys', []);
                 $receivedValue = 0;
                 $allCompleted = true;
+                $runningStock = [];
 
-                foreach ($po->items as $item) {
+                foreach ($lockedPo->items as $item) {
                     $remaining = max(0, (int) $item->qty - (int) ($item->received_qty ?? 0));
                     if ($remaining <= 0) {
                         continue;
@@ -102,9 +109,10 @@ class PurchaseOrderController extends Controller
                         : $remaining;
 
                     if ($qtyToReceive > 0) {
-                        $product = Product::find($item->product_id);
-                        $stockBefore = $product->current_stock;
+                        $product = Product::lockForUpdate()->findOrFail($item->product_id);
+                        $stockBefore = $runningStock[$product->id] ?? $product->current_stock;
                         $stockAfter = $stockBefore + $qtyToReceive;
+                        $runningStock[$product->id] = $stockAfter;
 
                         StockLedger::create([
                             'product_id' => $product->id,
@@ -113,9 +121,9 @@ class PurchaseOrderController extends Controller
                             'qty' => $qtyToReceive,
                             'stock_before' => $stockBefore,
                             'stock_after' => $stockAfter,
-                            'reference_type' => get_class($po),
-                            'reference_id' => $po->id,
-                            'description' => 'Penerimaan barang PO: ' . $po->po_number,
+                            'reference_type' => PurchaseOrder::class,
+                            'reference_id' => $lockedPo->id,
+                            'description' => 'Penerimaan barang PO: ' . $lockedPo->po_number,
                         ]);
 
                         $item->increment('received_qty', $qtyToReceive);
@@ -128,17 +136,22 @@ class PurchaseOrderController extends Controller
                 }
 
                 if ($receivedValue > 0) {
-                    $existingInvoice = SupplierInvoice::where('purchase_order_id', $po->id)->first();
+                    $existingInvoice = SupplierInvoice::where('purchase_order_id', $lockedPo->id)
+                        ->lockForUpdate()
+                        ->first();
                     if ($existingInvoice) {
-                        $existingInvoice->increment('total_amount', $receivedValue);
-                        if ($existingInvoice->paid_amount < $existingInvoice->total_amount) {
-                            $existingInvoice->update(['status' => $existingInvoice->paid_amount > 0 ? 'partial' : 'unpaid']);
-                        }
+                        $newTotal = (float) $existingInvoice->total_amount + $receivedValue;
+                        $existingInvoice->update([
+                            'total_amount' => $newTotal,
+                            'status' => (float) $existingInvoice->paid_amount >= $newTotal
+                                ? 'paid'
+                                : ((float) $existingInvoice->paid_amount > 0 ? 'partial' : 'unpaid'),
+                        ]);
                     } else {
                         SupplierInvoice::create([
-                            'supplier_id' => $po->supplier_id,
-                            'purchase_order_id' => $po->id,
-                            'invoice_number' => 'INV-' . $po->po_number,
+                            'supplier_id' => $lockedPo->supplier_id,
+                            'purchase_order_id' => $lockedPo->id,
+                            'invoice_number' => 'INV-' . $lockedPo->po_number,
                             'total_amount' => $receivedValue,
                             'paid_amount' => 0,
                             'status' => 'unpaid',
@@ -146,7 +159,7 @@ class PurchaseOrderController extends Controller
                     }
                 }
 
-                $po->update(['status' => $allCompleted ? 'received' : 'partial']);
+                $lockedPo->update(['status' => $allCompleted ? 'received' : 'partial']);
             });
 
             return redirect()->route('inventory.po.index')->with('success', 'Penerimaan barang PO berhasil dicatat. Stok & Nota Supplier diperbarui!');
@@ -217,11 +230,19 @@ class PurchaseOrderController extends Controller
 
     public function cancel(PurchaseOrder $po)
     {
-        if ($po->status !== 'ordered') {
+        $cancelled = DB::transaction(function () use ($po) {
+            $lockedPo = PurchaseOrder::lockForUpdate()->findOrFail($po->id);
+            if ($lockedPo->status !== 'ordered') {
+                return false;
+            }
+            $lockedPo->update(['status' => 'cancelled']);
+            return $lockedPo->po_number;
+        });
+
+        if ($cancelled === false) {
             return back()->with('error', 'Hanya PO yang belum diterima yang bisa dibatalkan.');
         }
 
-        $po->update(['status' => 'cancelled']);
-        return back()->with('success', "PO {$po->po_number} berhasil dibatalkan.");
+        return back()->with('success', "PO {$cancelled} berhasil dibatalkan.");
     }
 }

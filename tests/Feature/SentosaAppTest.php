@@ -2034,28 +2034,45 @@ class SentosaAppTest extends TestCase
         $this->post('/logout');
         $this->get(route('catalog.checkout'))
             ->assertStatus(200)
-            ->assertSee('QRIS');
+            ->assertSee('QRIS')
+            ->assertSee('Upload Bukti Pembayaran QRIS');
 
         $cartPayload = json_encode([['id' => $prod->id, 'qty' => 2]]);
+
+        // Checkout QRIS tanpa upload bukti wajib ditolak
+        $this->post(route('catalog.store-order'), [
+            'customer_name' => 'Pembeli QRIS Tanpa Bukti',
+            'phone' => '081299988877',
+            'shipping_method' => 'ambil',
+            'payment_method' => 'qris',
+            'cart_data' => $cartPayload,
+        ])->assertSessionHasErrors('payment_proof');
+
+        // Checkout QRIS dengan upload bukti langsung tersimpan + memicu notifikasi kasir
+        $checkoutProof = \Illuminate\Http\UploadedFile::fake()->image('bukti_qris_checkout.jpg', 200, 300);
         $checkoutRes = $this->post(route('catalog.store-order'), [
             'customer_name' => 'Pembeli QRIS Online',
             'phone' => '081299988877',
             'shipping_method' => 'ambil',
             'payment_method' => 'qris',
+            'payment_proof' => $checkoutProof,
             'cart_data' => $cartPayload,
         ]);
 
         $order = PublicOrder::where('customer_name', 'Pembeli QRIS Online')->firstOrFail();
         $checkoutRes->assertRedirect(route('catalog.success', $order->order_code));
         $this->assertSame('qris', $order->payment_method);
-        $this->assertSame('unpaid', $order->payment_status);
+        $this->assertSame('waiting_verification', $order->payment_status);
+        $this->assertNotNull($order->paid_notified_at);
+        $this->assertNotNull($order->payment_proof_path);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($order->payment_proof_path);
 
         $this->get(route('catalog.success', $order->order_code))
             ->assertStatus(200)
             ->assertSee('QRIS Sentosa Landak')
-            ->assertSee('Saya Sudah Bayar QRIS');
+            ->assertSee('Lihat Bukti Bayar Terkirim');
 
-        // 3. Pembeli mengirim konfirmasi bayar QRIS + bukti screenshot -> memicu notifikasi kasir
+        // 3. Pembeli dapat kirim ulang bukti baru bila diperlukan
         $proofFile = \Illuminate\Http\UploadedFile::fake()->image('bukti_qris.jpg', 200, 300);
         $this->post(route('catalog.confirm-payment', $order->order_code), [
             'payment_proof' => $proofFile,
@@ -2442,5 +2459,315 @@ class SentosaAppTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Produk &amp; Barcode', false)
             ->assertSee('Ganti Password');
+
+        // 4. Nomor rekening bank langsung muncul saat pilih Transfer Bank di Checkout & POS
+        $bankWallet = Wallet::create([
+            'name' => 'Bank BRI Sentosa Test',
+            'type' => 'bank',
+            'account_number' => '554433221100',
+            'account_holder' => 'Owner Sentosa',
+            'initial_balance' => 0,
+            'is_active' => true,
+            'show_on_catalog' => true,
+        ]);
+
+        $this->post('/logout');
+        $this->get(route('catalog.checkout'))
+            ->assertStatus(200)
+            ->assertSee('Rekening Transfer Resmi')
+            ->assertSee('554433221100')
+            ->assertSee('Owner Sentosa');
+
+        $this->actingAs($staff);
+        CashSession::create([
+            'user_id' => $staff->id,
+            'start_time' => now(),
+            'opening_balance' => 100000,
+            'status' => 'open',
+        ]);
+        $this->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('Nomor Rekening Transfer Toko')
+            ->assertSee($bankWallet->account_number);
+    }
+
+    public function test_qa_audit_integrity_financial_concurrency_and_validation_fixes(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kasir = $this->createStaffUser('kasir');
+        $staff = $this->createStaffUser('karyawan');
+
+        $cashWallet = Wallet::create([
+            'name' => 'Kas QA Test',
+            'type' => 'cash',
+            'initial_balance' => 1000000,
+            'is_active' => true,
+        ]);
+        $bankWallet = Wallet::create([
+            'name' => 'Bank QA Test',
+            'type' => 'bank',
+            'account_number' => '9988776655',
+            'initial_balance' => 0,
+            'is_active' => true,
+        ]);
+
+        $cat = Category::create(['name' => 'QA Material ' . Str::random(4)]);
+        $prod = Product::create([
+            'category_id' => $cat->id,
+            'barcode' => 'QA-' . Str::random(6),
+            'name' => 'Semen QA 50Kg',
+            'unit' => 'Sak',
+            'purchase_price' => 50000,
+            'selling_price' => 100000,
+            'stock_minimum' => 2,
+            'is_active' => true,
+        ]);
+        StockLedger::create([
+            'product_id' => $prod->id,
+            'user_id' => $owner->id,
+            'type' => 'in',
+            'qty' => 5,
+            'stock_before' => 0,
+            'stock_after' => 5,
+            'description' => 'Initial QA Stock',
+        ]);
+
+        // 1. Customer addDeposit masuk ke CashLedger & destroy pelanggan bersaldo ditolak
+        $cust = Customer::create([
+            'name' => 'Kontraktor QA',
+            'type' => 'kontraktor',
+            'deposit_balance' => 0,
+            'is_active' => true,
+        ]);
+        $this->actingAs($owner)->post(route('master.customers.deposit', $cust->id), [
+            'amount' => 300000,
+            'wallet_id' => $cashWallet->id,
+            'description' => 'Deposit QA Awal',
+        ])->assertSessionHas('success');
+
+        $this->assertEquals(300000.0, (float) $cust->fresh()->deposit_balance);
+        $this->assertEquals(1300000.0, (float) $cashWallet->fresh()->current_balance);
+        $this->assertDatabaseHas('cash_ledgers', [
+            'reference_type' => Customer::class,
+            'reference_id' => $cust->id,
+            'category' => 'deposit_pelanggan',
+            'type' => 'in',
+            'amount' => 300000,
+        ]);
+
+        $this->delete(route('master.customers.destroy', $cust->id))->assertSessionHas('error');
+        $this->assertNotNull(Customer::find($cust->id));
+
+        $cleanCust = Customer::create(['name' => 'Hapus Bersih', 'type' => 'reguler', 'is_active' => true]);
+        $this->delete(route('master.customers.destroy', $cleanCust->id))->assertRedirect(route('master.customers.index'));
+        $this->assertNull(Customer::find($cleanCust->id));
+
+        // 2. Pesanan Online: tidak boleh loncat status & tidak mencatat kas masuk sebelum bayar lunas
+        $order = PublicOrder::create([
+            'order_code' => 'PUB-QA-' . strtoupper(Str::random(4)),
+            'customer_name' => 'Pembeli QA Online',
+            'phone' => '081200001111',
+            'shipping_method' => 'ambil',
+            'address' => 'Ambil di Toko',
+            'shipping_cost' => 0,
+            'payment_method' => 'transfer',
+            'payment_status' => 'unpaid',
+            'total_amount' => 100000,
+            'status' => 'pending',
+        ]);
+        $order->items()->create([
+            'product_id' => $prod->id,
+            'qty' => 1,
+            'price_snapshot' => 100000,
+            'subtotal' => 100000,
+        ]);
+
+        // Loncat pending -> shipped ditolak
+        $this->actingAs($kasir)->post(route('public-orders.status', $order->id), ['status' => 'shipped'])
+            ->assertSessionHas('error');
+        $this->assertSame('pending', $order->fresh()->status);
+
+        // Kemas saat unpaid -> stok turun, namun kas BELUM bertambah
+        $this->post(route('public-orders.status', $order->id), ['status' => 'packed'])
+            ->assertSessionHas('success');
+        $this->assertSame('packed', $order->fresh()->status);
+        $this->assertEquals(4, Product::withStock()->find($prod->id)->current_stock);
+        $this->assertDatabaseMissing('cash_ledgers', [
+            'reference_type' => PublicOrder::class,
+            'reference_id' => $order->id,
+            'type' => 'in',
+        ]);
+
+        // Verifikasi pembayaran baru mencatat kas masuk ke bank/kas
+        $this->post(route('public-orders.verify-payment', $order->id))->assertSessionHas('success');
+        $this->assertSame('paid', $order->fresh()->payment_status);
+        $this->assertDatabaseHas('cash_ledgers', [
+            'reference_type' => PublicOrder::class,
+            'reference_id' => $order->id,
+            'type' => 'in',
+            'amount' => 100000,
+        ]);
+
+        // 3. POS validations & Payroll kasbon isolation + void paid employee_debt compensation
+        $this->post(route('pos.session.open'), ['opening_balance' => 100000]);
+
+        // Potong gaji tanpa employee_id ditolak
+        $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'emp-missing-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 1]],
+            'payment_method' => 'employee_debt',
+            'paid_amount' => 0,
+        ])->assertStatus(422)->assertJsonValidationErrors('employee_id');
+
+        // Cash kurang bayar ditolak
+        $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'underpay-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 1]],
+            'payment_method' => 'cash',
+            'paid_amount' => 50000,
+        ])->assertStatus(422);
+
+        // Duplikat product_id melebihi total stok (4 sisa: 2 + 3 = 5) ditolak
+        $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'dup-stock-' . Str::uuid(),
+            'items' => [
+                ['product_id' => $prod->id, 'qty' => 2],
+                ['product_id' => $prod->id, 'qty' => 3],
+            ],
+            'payment_method' => 'cash',
+            'paid_amount' => 500000,
+        ])->assertStatus(422);
+
+        // Belanja kasbon 1 oleh karyawan -> generate payroll -> belanja kasbon 2 sesudah generate
+        $debtRes1 = $this->postJson(route('pos.store'), [
+            'idempotency_key' => 'edebt1-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 1]],
+            'payment_method' => 'employee_debt',
+            'employee_id' => $staff->id,
+            'paid_amount' => 0,
+        ])->assertOk();
+        $saleId1 = (int) basename((string) $debtRes1->json('redirect'));
+
+        // Catat kehadiran agar net_salary > debt_deduction
+        \App\Models\Attendance::create([
+            'user_id' => $staff->id,
+            'date' => date('Y-m-d'),
+            'status' => 'hadir',
+            'clock_in' => '08:00:00',
+            'clock_out' => '18:00:00',
+            'hok' => 3,
+        ]);
+
+        $this->actingAs($owner)->post(route('hr.payroll.generate'), [
+            'month' => (int) date('n'),
+            'year' => (int) date('Y'),
+            'working_days' => 26,
+        ])->assertSessionHas('success');
+
+        $payroll = Payroll::where('user_id', $staff->id)
+            ->where('month', (int) date('n'))
+            ->where('year', (int) date('Y'))
+            ->firstOrFail();
+        $this->assertEquals(100000.0, (float) $payroll->debt_deduction);
+
+        // Kasbon baru SETELAH generate payroll
+        $this->actingAs($kasir)->postJson(route('pos.store'), [
+            'idempotency_key' => 'edebt2-' . Str::uuid(),
+            'items' => [['product_id' => $prod->id, 'qty' => 1]],
+            'payment_method' => 'employee_debt',
+            'employee_id' => $staff->id,
+            'paid_amount' => 0,
+        ])->assertOk();
+
+        // Bayar gaji -> hanya kasbon pertama yg lunas; kasbon kedua tetap unpaid!
+        $this->actingAs($owner)->post(route('hr.payroll.pay', $payroll->id), [
+            'wallet_id' => $cashWallet->id,
+        ])->assertSessionHas('success');
+
+        $this->assertSame('paid', \App\Models\EmployeeDebt::where('sale_id', $saleId1)->value('status'));
+        $this->assertSame('unpaid', \App\Models\EmployeeDebt::where('user_id', $staff->id)->where('sale_id', '!=', $saleId1)->value('status'));
+
+        // Slip gaji berstatus paid tidak bisa diubah bonusnya atau dibayar 2x
+        $this->put(route('hr.payroll.bonus', $payroll->id), ['allowance' => 999999])->assertSessionHas('error');
+        $this->post(route('hr.payroll.pay', $payroll->id), ['wallet_id' => $cashWallet->id])->assertSessionHas('error');
+
+        // Void struk potong gaji yang kasbonnya sudah paid -> tercatat kompensasi kas & void 2x ditolak
+        $this->actingAs($kasir)->post(route('pos.void', $saleId1), ['reason' => 'Batal pasca gajian'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('cash_ledgers', [
+            'reference_type' => \App\Models\Sale::class,
+            'reference_id' => $saleId1,
+            'type' => 'out',
+            'category' => 'retur_penjualan',
+        ]);
+        $this->post(route('pos.void', $saleId1))->assertSessionHas('error');
+
+        // 4. Transfer dompet & Kas keluar tidak boleh membuat saldo minus
+        $this->actingAs($owner)->post(route('finance.wallets.transfer'), [
+            'from_wallet_id' => $bankWallet->id,
+            'to_wallet_id' => $cashWallet->id,
+            'amount' => 500000,
+            'date' => date('Y-m-d'),
+        ])->assertSessionHas('error');
+
+        $this->post(route('finance.cash-ledger.store'), [
+            'type' => 'out',
+            'wallet_id' => $bankWallet->id,
+            'amount' => 100000,
+            'description' => 'Coba minus',
+            'date' => date('Y-m-d'),
+        ])->assertSessionHas('error');
+
+        // 5. Retur pembelian cut_debt melebihi nota supplier mengembalikan selisihnya ke kas
+        $sup = Supplier::create(['name' => 'Supplier QA', 'is_active' => true]);
+        $supInv = SupplierInvoice::create([
+            'supplier_id' => $sup->id,
+            'invoice_number' => 'INV-SUP-QA-' . Str::random(4),
+            'total_amount' => 50000,
+            'paid_amount' => 0,
+            'status' => 'unpaid',
+        ]);
+        $this->post(route('inventory.returns.store'), [
+            'return_number' => 'RET-QA-' . Str::random(4),
+            'supplier_id' => $sup->id,
+            'return_date' => date('Y-m-d'),
+            'resolution' => 'cut_debt',
+            'wallet_id' => $bankWallet->id,
+            'items' => [['product_id' => $prod->id, 'qty' => 2, 'price' => 100000]],
+        ])->assertRedirect(route('inventory.returns.index'));
+
+        $this->assertSame('paid', $supInv->fresh()->status);
+        $this->assertEquals(150000.0, (float) $bankWallet->fresh()->current_balance);
+
+        // Bayar ulang nota yang sudah lunas ditolak
+        $this->post(route('inventory.invoices.pay', $supInv->id), [
+            'amount' => 10000,
+            'payment_date' => date('Y-m-d'),
+            'wallet_id' => $cashWallet->id,
+        ])->assertSessionHas('error');
+
+        // 6. Proyek berstatus completed menolak termin dan realisasi material
+        $closedProject = Project::create([
+            'name' => 'Proyek Selesai QA',
+            'budget' => 5000000,
+            'start_date' => date('Y-m-d'),
+            'status' => 'completed',
+        ]);
+        $this->post(route('project.projects.payments.store', $closedProject->id), [
+            'amount' => 100000,
+            'payment_date' => date('Y-m-d'),
+        ])->assertSessionHas('error');
+        $this->post(route('project.projects.materials.store', $closedProject->id), [
+            'product_id' => $prod->id,
+            'qty' => 1,
+            'unit_price' => 100000,
+            'used_date' => date('Y-m-d'),
+        ])->assertSessionHas('error');
+
+        // 7. Owner tidak dapat menurunkan role dirinya sendiri
+        $this->actingAs($owner)->put(route('setting.access.update', $owner->id), [
+            'role' => 'kasir',
+        ])->assertSessionHas('error');
+        $this->assertSame('owner', $owner->fresh()->role);
     }
 }

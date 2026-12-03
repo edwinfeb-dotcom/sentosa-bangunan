@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\PublicOrder;
 use App\Models\Wallet;
+use App\Support\DocumentNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -136,12 +137,16 @@ class PublicCatalogController extends Controller
             'shipping_method' => 'required|in:antar,ambil',
             'address' => 'required_if:shipping_method,antar|nullable|string|max:1000',
             'payment_method' => 'required|in:cash,transfer,qris',
+            'payment_proof' => 'required_if:payment_method,qris|nullable|image|mimes:jpg,jpeg,png,webp|max:3072',
             'notes' => 'nullable|string|max:500',
             'cart_data' => 'required|json',
         ], [
             'customer_name.required' => 'Nama lengkap wajib diisi.',
             'phone.required' => 'Nomor WhatsApp wajib diisi.',
             'address.required_if' => 'Alamat pengiriman wajib diisi jika memilih layanan antar.',
+            'payment_proof.required_if' => 'Bukti pembayaran QRIS wajib diunggah setelah melakukan scan pembayaran.',
+            'payment_proof.image' => 'Bukti pembayaran harus berupa gambar (JPG, PNG, atau WEBP).',
+            'payment_proof.max' => 'Ukuran bukti pembayaran maksimal 3 MB.',
         ]);
 
         $cart = json_decode($request->cart_data, true);
@@ -151,6 +156,7 @@ class PublicCatalogController extends Controller
 
         $validatedItems = [];
         $subtotalAmount = 0;
+        $requestedQtyByProduct = [];
 
         foreach ($cart as $item) {
             $product = Product::withStock()->where('is_active', true)->find($item['id'] ?? 0);
@@ -158,7 +164,9 @@ class PublicCatalogController extends Controller
             if (!$product) {
                 return back()->with('error', 'Salah satu produk di keranjang sudah tidak tersedia.')->withInput();
             }
-            if ($product->current_stock < $qty) {
+
+            $requestedQtyByProduct[$product->id] = ($requestedQtyByProduct[$product->id] ?? 0) + $qty;
+            if ($product->current_stock < $requestedQtyByProduct[$product->id]) {
                 return back()->with('error', "Stok {$product->name} tidak mencukupi (tersisa {$product->current_stock} {$product->unit}).")->withInput();
             }
             $lineSubtotal = (float) $product->selling_price * $qty;
@@ -178,17 +186,24 @@ class PublicCatalogController extends Controller
         }
         $totalAmount = $subtotalAmount + $shippingCost;
 
-        $order = DB::transaction(function () use ($request, $validatedItems, $shippingCost, $totalAmount) {
+        $proofPath = null;
+        if ($request->hasFile('payment_proof')) {
+            $proofPath = $request->file('payment_proof')->store('payment_proofs', 'public');
+        }
+
+        $order = DB::transaction(function () use ($request, $validatedItems, $shippingCost, $totalAmount, $proofPath) {
             $order = PublicOrder::create([
                 'user_id' => auth()->id(),
-                'order_code' => 'PUB-' . date('Ymd') . '-' . strtoupper(Str::random(4)),
+                'order_code' => DocumentNumber::nextUniqueRandomCode(PublicOrder::class, 'order_code', 'PUB', 4),
                 'customer_name' => $request->customer_name,
                 'phone' => $request->phone,
                 'shipping_method' => $request->shipping_method,
                 'address' => $request->shipping_method === 'antar' ? $request->address : 'Ambil di Toko Sentosa Bangunan',
                 'shipping_cost' => $shippingCost,
                 'payment_method' => $request->payment_method,
-                'payment_status' => 'unpaid',
+                'payment_status' => $proofPath ? 'waiting_verification' : 'unpaid',
+                'payment_proof_path' => $proofPath,
+                'paid_notified_at' => $proofPath ? now() : null,
                 'notes' => $request->notes,
                 'total_amount' => $totalAmount,
                 'status' => 'pending',
@@ -253,9 +268,12 @@ class PublicCatalogController extends Controller
             return back()->with('success', 'Pembayaran pesanan ini sudah terverifikasi oleh kasir.');
         }
 
+        $proofRequiredForQris = $order->payment_method === 'qris' && empty($order->payment_proof_path);
+
         $request->validate([
-            'payment_proof' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:3072',
+            'payment_proof' => ($proofRequiredForQris ? 'required' : 'nullable') . '|image|mimes:jpg,jpeg,png,webp|max:3072',
         ], [
+            'payment_proof.required' => 'Bukti pembayaran QRIS wajib diunggah.',
             'payment_proof.image' => 'Bukti bayar harus berupa gambar (JPG, PNG, atau WEBP).',
             'payment_proof.max' => 'Ukuran bukti bayar maksimal 3 MB.',
         ]);

@@ -92,32 +92,38 @@ class WalletController extends Controller
             'from_wallet_id.different' => 'Dompet asal dan tujuan tidak boleh sama.',
         ]);
 
-        $from = Wallet::findOrFail($request->from_wallet_id);
-        $to = Wallet::findOrFail($request->to_wallet_id);
-        $desc = $request->notes ? "Transfer Kas ({$from->name} -> {$to->name}): {$request->notes}" : "Transfer Kas ({$from->name} -> {$to->name})";
+        try {
+            $result = DB::transaction(function () use ($request) {
+                $from = Wallet::lockAndEnsureSufficientBalance((int) $request->from_wallet_id, (float) $request->amount);
+                $to = Wallet::lockForUpdate()->findOrFail($request->to_wallet_id);
+                $desc = $request->notes ? "Transfer Kas ({$from->name} -> {$to->name}): {$request->notes}" : "Transfer Kas ({$from->name} -> {$to->name})";
 
-        DB::transaction(function () use ($request, $from, $to, $desc) {
-            CashLedger::create([
-                'user_id' => auth()->id(),
-                'wallet_id' => $from->id,
-                'type' => 'out',
-                'category' => 'transfer_kas',
-                'amount' => $request->amount,
-                'description' => $desc,
-                'date' => $request->date,
-            ]);
+                CashLedger::create([
+                    'user_id' => auth()->id(),
+                    'wallet_id' => $from->id,
+                    'type' => 'out',
+                    'category' => 'transfer_kas',
+                    'amount' => $request->amount,
+                    'description' => $desc,
+                    'date' => $request->date,
+                ]);
 
-            CashLedger::create([
-                'user_id' => auth()->id(),
-                'wallet_id' => $to->id,
-                'type' => 'in',
-                'category' => 'transfer_kas',
-                'amount' => $request->amount,
-                'description' => $desc,
-                'date' => $request->date,
-            ]);
-        });
+                CashLedger::create([
+                    'user_id' => auth()->id(),
+                    'wallet_id' => $to->id,
+                    'type' => 'in',
+                    'category' => 'transfer_kas',
+                    'amount' => $request->amount,
+                    'description' => $desc,
+                    'date' => $request->date,
+                ]);
 
-        return back()->with('success', "Transfer saldo dari {$from->name} ke {$to->name} berhasil dicatat.");
+                return "Transfer saldo dari {$from->name} ke {$to->name} berhasil dicatat.";
+            });
+
+            return back()->with('success', $result);
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 }

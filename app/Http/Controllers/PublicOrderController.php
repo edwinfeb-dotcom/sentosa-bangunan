@@ -58,24 +58,36 @@ class PublicOrderController extends Controller
 
     public function verifyPayment(PublicOrder $order)
     {
-        if ($order->status === 'cancelled') {
-            return back()->with('error', 'Pesanan sudah dibatalkan, tidak bisa memverifikasi pembayaran.');
-        }
+        $outcome = DB::transaction(function () use ($order) {
+            $locked = PublicOrder::lockForUpdate()->findOrFail($order->id);
 
-        if ($order->payment_status === 'paid') {
-            return back()->with('success', 'Pembayaran pesanan ini sudah berstatus Lunas.');
-        }
+            if ($locked->status === 'cancelled') {
+                return 'cancelled';
+            }
 
-        DB::transaction(function () use ($order) {
-            $order->update([
+            if ($locked->payment_status === 'paid') {
+                return 'already_paid';
+            }
+
+            $locked->update([
                 'payment_status' => 'paid',
                 'payment_verified_at' => now(),
             ]);
 
-            $this->recordOnlineOrderCash($order);
+            $this->recordOnlineOrderCash($locked);
+
+            return $locked;
         });
 
-        return back()->with('success', "Pembayaran {$order->payment_method_label} untuk {$order->order_code} berhasil dikonfirmasi masuk ke kas.");
+        if ($outcome === 'cancelled') {
+            return back()->with('error', 'Pesanan sudah dibatalkan, tidak bisa memverifikasi pembayaran.');
+        }
+
+        if ($outcome === 'already_paid') {
+            return back()->with('success', 'Pembayaran pesanan ini sudah berstatus Lunas.');
+        }
+
+        return back()->with('success', "Pembayaran {$outcome->payment_method_label} untuk {$outcome->order_code} berhasil dikonfirmasi masuk ke kas.");
     }
 
     public function process(PublicOrder $order)
@@ -100,52 +112,68 @@ class PublicOrderController extends Controller
 
     private function transitionOrder(PublicOrder $order, string $targetStatus)
     {
-        if (in_array($order->status, ['completed', 'cancelled'])) {
-            return back()->with('error', 'Pesanan ini sudah berstatus final.');
-        }
+        $allowedTransitions = [
+            'pending' => ['packed', 'cancelled'],
+            'packed' => ['shipped', 'completed', 'cancelled'],
+            'shipped' => ['completed', 'cancelled'],
+        ];
 
         try {
-            DB::transaction(function () use ($order, $targetStatus) {
+            DB::transaction(function () use ($order, $targetStatus, $allowedTransitions) {
+                $lockedOrder = PublicOrder::with('items')->lockForUpdate()->findOrFail($order->id);
+
+                if (in_array($lockedOrder->status, ['completed', 'cancelled'], true) || !isset($allowedTransitions[$lockedOrder->status])) {
+                    throw new \RuntimeException('Pesanan ini sudah berstatus final.');
+                }
+
+                if (!in_array($targetStatus, $allowedTransitions[$lockedOrder->status], true)) {
+                    throw new \RuntimeException("Perubahan status dari '{$lockedOrder->status_label}' tidak diizinkan.");
+                }
+
                 if ($targetStatus === 'cancelled') {
                     // Kembalikan stok jika pesanan sebelumnya sempat diproses (packed/shipped)
                     $outLedgers = StockLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
+                        ->where('reference_id', $lockedOrder->id)
                         ->where('type', 'out')
                         ->get();
 
                     $alreadyReversedStock = StockLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
+                        ->where('reference_id', $lockedOrder->id)
                         ->where('type', 'in')
                         ->exists();
 
                     if ($outLedgers->isNotEmpty() && !$alreadyReversedStock) {
+                        $runningStock = [];
                         foreach ($outLedgers as $ledger) {
-                            $product = Product::withStock()->find($ledger->product_id);
+                            $product = Product::lockForUpdate()->find($ledger->product_id);
                             if (!$product) {
                                 continue;
                             }
-                            $stockBefore = $product->current_stock;
+                            $stockBefore = $runningStock[$product->id] ?? $product->current_stock;
+                            $stockAfter = $stockBefore + $ledger->qty;
+                            $runningStock[$product->id] = $stockAfter;
+
                             StockLedger::create([
                                 'product_id' => $product->id,
                                 'user_id' => auth()->id(),
                                 'type' => 'in',
                                 'qty' => $ledger->qty,
                                 'stock_before' => $stockBefore,
-                                'stock_after' => $stockBefore + $ledger->qty,
+                                'stock_after' => $stockAfter,
                                 'reference_type' => PublicOrder::class,
-                                'reference_id' => $order->id,
-                                'description' => 'Batal Pesanan Online: ' . $order->order_code,
+                                'reference_id' => $lockedOrder->id,
+                                'description' => 'Batal Pesanan Online: ' . $lockedOrder->order_code,
                             ]);
                         }
                     }
 
                     $inCash = CashLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
+                        ->where('reference_id', $lockedOrder->id)
                         ->where('type', 'in')
                         ->first();
 
                     $alreadyReversedCash = CashLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
+                        ->where('reference_id', $lockedOrder->id)
                         ->where('type', 'out')
                         ->exists();
 
@@ -156,27 +184,31 @@ class PublicOrderController extends Controller
                             'type' => 'out',
                             'category' => 'retur_penjualan',
                             'amount' => $inCash->amount,
-                            'description' => 'Refund Batal Pesanan Online: ' . $order->order_code,
+                            'description' => 'Refund Batal Pesanan Online: ' . $lockedOrder->order_code,
                             'reference_type' => PublicOrder::class,
-                            'reference_id' => $order->id,
+                            'reference_id' => $lockedOrder->id,
                             'date' => date('Y-m-d'),
                         ]);
                     }
                 } else {
                     $alreadyDeducted = StockLedger::where('reference_type', PublicOrder::class)
-                        ->where('reference_id', $order->id)
+                        ->where('reference_id', $lockedOrder->id)
+                        ->where('type', 'out')
                         ->exists();
 
                     if (!$alreadyDeducted) {
-                        foreach ($order->items as $item) {
-                            $product = Product::withStock()->find($item->product_id);
+                        $runningStock = [];
+                        foreach ($lockedOrder->items as $item) {
+                            $product = Product::lockForUpdate()->find($item->product_id);
                             if (!$product) {
                                 continue;
                             }
-                            $stockBefore = $product->current_stock;
+                            $stockBefore = $runningStock[$product->id] ?? $product->current_stock;
                             if ($stockBefore < $item->qty) {
                                 throw new \RuntimeException("Stok {$product->name} tidak mencukupi (tersisa {$stockBefore}).");
                             }
+                            $stockAfter = $stockBefore - $item->qty;
+                            $runningStock[$product->id] = $stockAfter;
 
                             StockLedger::create([
                                 'product_id' => $product->id,
@@ -184,24 +216,27 @@ class PublicOrderController extends Controller
                                 'type' => 'out',
                                 'qty' => $item->qty,
                                 'stock_before' => $stockBefore,
-                                'stock_after' => $stockBefore - $item->qty,
+                                'stock_after' => $stockAfter,
                                 'reference_type' => PublicOrder::class,
-                                'reference_id' => $order->id,
-                                'description' => 'Pesanan Online: ' . $order->order_code,
+                                'reference_id' => $lockedOrder->id,
+                                'description' => 'Pesanan Online: ' . $lockedOrder->order_code,
                             ]);
                         }
                     }
-
-                    $this->recordOnlineOrderCash($order);
                 }
 
                 $updates = ['status' => $targetStatus];
-                if ($targetStatus === 'completed' && $order->payment_status !== 'paid') {
+                if ($targetStatus === 'completed' && $lockedOrder->payment_status !== 'paid') {
                     $updates['payment_status'] = 'paid';
                     $updates['payment_verified_at'] = now();
                 }
 
-                $order->update($updates);
+                $lockedOrder->update($updates);
+
+                // Hanya catat kas masuk apabila pembayaran benar-benar berstatus Lunas ('paid')
+                if ($targetStatus !== 'cancelled' && $lockedOrder->payment_status === 'paid') {
+                    $this->recordOnlineOrderCash($lockedOrder);
+                }
             });
 
             return back()->with('success', 'Status pesanan berhasil diperbarui.');
@@ -212,8 +247,13 @@ class PublicOrderController extends Controller
 
     private function recordOnlineOrderCash(PublicOrder $order): void
     {
+        if ($order->payment_status !== 'paid') {
+            return;
+        }
+
         $alreadyRecordedCash = CashLedger::where('reference_type', PublicOrder::class)
             ->where('reference_id', $order->id)
+            ->where('type', 'in')
             ->exists();
 
         if ($alreadyRecordedCash) {

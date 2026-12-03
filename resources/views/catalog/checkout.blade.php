@@ -18,7 +18,7 @@ x-data="checkoutApp()"
         </a>
     </div>
 
-    <form action="{{ route('catalog.store-order') }}" method="POST">
+    <form action="{{ route('catalog.store-order') }}" method="POST" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="cart_data" :value="JSON.stringify(cart)">
 
@@ -99,9 +99,54 @@ x-data="checkoutApp()"
                             </div>
                         </div>
 
-                        <div x-show="paymentMethod === 'qris'" x-transition class="alert alert-light border small mb-4">
-                            <i class="ph ph-qr-code text-accent me-1"></i>
-                            Kode <strong>QRIS {{ $storeSetting->store_name }}</strong> akan langsung tampil di halaman berikutnya setelah Anda klik <strong>Buat Pesanan</strong>, lengkap dengan tombol konfirmasi bayar ke kasir.
+                        <div x-show="paymentMethod === 'transfer'" x-transition class="alert alert-info border-0 small mb-4">
+                            <h6 class="fw-bold mb-2 text-dark"><i class="ph ph-bank me-1 text-primary"></i> Rekening Transfer Resmi {{ $storeSetting->store_name }}</h6>
+                            @include('catalog.partials.bank-account-cards', ['enableCopyButton' => true, 'copyFn' => 'copyCheckoutBank'])
+                            <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
+                                <span class="text-muted">Total yang harus ditransfer:</span>
+                                <strong class="text-danger tabular-nums" x-text="'Rp ' + formatRupiah(grandTotal)"></strong>
+                            </div>
+                        </div>
+
+                        <div x-show="paymentMethod === 'qris'" x-transition class="alert alert-light border small mb-4" style="border-left: 4px solid #ea580c !important;">
+                            <div class="fw-bold text-dark mb-2"><i class="ph ph-qr-code text-accent me-1"></i>Scan QRIS {{ $storeSetting->store_name }} &amp; Upload Bukti Bayar</div>
+                            @if(!empty($storeSetting->qris_image))
+                                <div class="text-center bg-white border rounded-3 p-3 mb-2">
+                                    <img src="{{ asset('storage/' . $storeSetting->qris_image) }}" alt="QRIS {{ $storeSetting->store_name }}" class="img-fluid rounded shadow-sm" style="max-height: 250px;">
+                                    <div class="fw-bold small text-dark mt-2">{{ $storeSetting->qris_label ?: $storeSetting->store_name }}</div>
+                                    <div class="text-muted" style="font-size: 0.76rem;">Scan menggunakan GoPay, OVO, DANA, ShopeePay, atau Mobile Banking (QRIS).</div>
+                                </div>
+                            @else
+                                <div class="p-2 rounded bg-warning bg-opacity-10 text-dark mb-2">
+                                    <i class="ph ph-warning me-1 text-warning"></i> Gambar QRIS toko belum diunggah admin. Hubungi kasir <strong>{{ $storeSetting->store_name }}</strong> {{ $storeSetting->store_phone ? '(' . $storeSetting->store_phone . ')' : '' }} sebelum transfer QRIS.
+                                </div>
+                            @endif
+
+                            <div class="d-flex justify-content-between align-items-center py-2 px-3 rounded bg-white border mb-3">
+                                <span class="text-muted">Total Nominal Scan QRIS:</span>
+                                <strong class="text-danger fs-6 tabular-nums" x-text="'Rp ' + formatRupiah(grandTotal)"></strong>
+                            </div>
+
+                            <div class="bg-white border rounded-3 p-3">
+                                <label class="form-label small fw-bold text-dark mb-1">
+                                    Upload Bukti Pembayaran QRIS <span class="text-danger">* (Wajib)</span>
+                                </label>
+                                <input type="file"
+                                       name="payment_proof"
+                                       class="form-control form-control-sm @error('payment_proof') is-invalid @enderror"
+                                       accept="image/jpeg,image/png,image/webp"
+                                       :required="paymentMethod === 'qris'"
+                                       @change="previewProof($event)">
+                                @error('payment_proof')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text" style="font-size: 0.74rem;">
+                                    Setelah selesai membayar lewat QRIS di atas, unggah screenshot bukti berhasil (JPG/PNG/WEBP, maks 3 MB). Notifikasi otomatis masuk ke kasir.
+                                </div>
+                                <div x-show="qrisProofPreview" class="mt-2">
+                                    <img :src="qrisProofPreview" alt="Preview Bukti Bayar" class="rounded border shadow-sm" style="max-height: 120px;">
+                                </div>
+                            </div>
                         </div>
 
                         <div>
@@ -174,6 +219,17 @@ x-data="checkoutApp()"
             cart: initialCart,
             shippingMethod: '{{ old("shipping_method", "antar") }}',
             paymentMethod: '{{ old("payment_method", "cash") }}',
+            qrisProofPreview: '',
+            previewProof(event) {
+                const file = event.target?.files?.[0];
+                if (!file) {
+                    this.qrisProofPreview = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => { this.qrisProofPreview = e.target?.result || ''; };
+                reader.readAsDataURL(file);
+            },
             get subtotal() {
                 return this.cart.reduce((total, item) => total + (Number(item.price) * Number(item.qty)), 0);
             },
@@ -190,6 +246,32 @@ x-data="checkoutApp()"
                 return new Intl.NumberFormat('id-ID').format(value || 0);
             }
         }
+    }
+
+    function copyCheckoutBank(btn, text) {
+        const done = () => {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="ph ph-check"></i> Tersalin!';
+            setTimeout(() => { btn.innerHTML = orig; }, 2000);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done).catch(() => fallbackCheckoutCopy(text, done));
+        } else {
+            fallbackCheckoutCopy(text, done);
+        }
+    }
+
+    function fallbackCheckoutCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        cb();
     }
 </script>
 @endpush

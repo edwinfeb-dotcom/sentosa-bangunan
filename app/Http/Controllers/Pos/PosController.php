@@ -18,6 +18,7 @@ use App\Models\StoreSetting;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\EscPosReceiptBuilder;
+use App\Support\DocumentNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,7 +44,7 @@ class PosController extends Controller
             ->orderBy('name')
             ->get();
         $categories = Category::select(['id', 'name'])->where('is_active', true)->orderBy('name')->get();
-        $wallets = Wallet::select(['id', 'name', 'type'])->where('is_active', true)->get();
+        $wallets = Wallet::select(['id', 'name', 'type', 'account_number', 'account_holder'])->where('is_active', true)->get();
 
         $idempotencyKey = (string) Str::uuid();
 
@@ -91,9 +92,11 @@ class PosController extends Controller
             'paid_amount' => 'required|numeric|min:0',
             'manual_discount' => 'nullable|numeric|min:0',
             'discount_note' => 'nullable|string|max:120',
-            'employee_id' => 'nullable|exists:users,id',
+            'employee_id' => 'required_if:payment_method,employee_debt|nullable|exists:users,id',
             'customer_id' => 'nullable|exists:customers,id',
             'wallet_id' => 'nullable|exists:wallets,id',
+        ], [
+            'employee_id.required_if' => 'Pilih karyawan terlebih dahulu untuk metode Potong Gaji.',
         ]);
 
         if (Sale::where('idempotency_key', $request->idempotency_key)->exists()) {
@@ -108,7 +111,7 @@ class PosController extends Controller
         try {
             $sale = DB::transaction(function () use ($request, $session) {
                 $totalBeforeDiscount = 0;
-                $invoiceNumber = 'INV-' . date('Ymd') . '-' . str_pad(Sale::whereDate('created_at', date('Y-m-d'))->count() + 1, 4, '0', STR_PAD_LEFT);
+                $invoiceNumber = DocumentNumber::nextDailyCode(Sale::class, 'invoice_number', 'INV');
 
                 $sale = Sale::create([
                     'invoice_number' => $invoiceNumber,
@@ -121,11 +124,20 @@ class PosController extends Controller
                     'status' => 'completed',
                 ]);
 
+                $lockedProducts = [];
+                $runningStock = [];
+
                 foreach ($request->items as $item) {
-                    $product = Product::withStock()->find($item['product_id']);
-                    if (!$product) {
-                        throw new \RuntimeException('Produk tidak ditemukan.');
+                    $productId = (int) $item['product_id'];
+                    if (!isset($lockedProducts[$productId])) {
+                        $locked = Product::lockForUpdate()->find($productId);
+                        if (!$locked) {
+                            throw new \RuntimeException('Produk tidak ditemukan.');
+                        }
+                        $lockedProducts[$productId] = $locked;
+                        $runningStock[$productId] = $locked->current_stock;
                     }
+                    $product = $lockedProducts[$productId];
 
                     $useSecondary = ($item['unit_type'] ?? 'primary') === 'secondary'
                         && filled($product->secondary_unit)
@@ -139,10 +151,12 @@ class PosController extends Controller
                         $stockDeductQty = max(1, (int) ceil($item['qty'] / (float) $product->secondary_ratio));
                     }
 
-                    $stockBefore = $product->current_stock;
+                    $stockBefore = $runningStock[$productId];
                     if ($stockBefore < $stockDeductQty) {
                         throw new \RuntimeException("Stok {$product->name} tidak mencukupi (tersisa {$stockBefore} {$product->unit}).");
                     }
+                    $stockAfter = $stockBefore - $stockDeductQty;
+                    $runningStock[$productId] = $stockAfter;
 
                     $subtotal = $item['qty'] * $unitPrice;
                     $totalBeforeDiscount += $subtotal;
@@ -161,7 +175,7 @@ class PosController extends Controller
                         'type' => 'out',
                         'qty' => $stockDeductQty,
                         'stock_before' => $stockBefore,
-                        'stock_after' => $stockBefore - $stockDeductQty,
+                        'stock_after' => $stockAfter,
                         'reference_type' => get_class($sale),
                         'reference_id' => $sale->id,
                         'description' => 'Penjualan Kasir: ' . $sale->invoice_number . ($useSecondary ? " ({$item['qty']} {$unitLabel})" : ''),
@@ -169,17 +183,33 @@ class PosController extends Controller
                 }
 
                 $discountAmount = 0;
+                $validEmployee = null;
                 if ($request->employee_id) {
-                    $employee = User::find($request->employee_id);
-                    if ($employee) {
-                        $discountAmount = $totalBeforeDiscount * ($employee->employee_discount / 100);
+                    $validEmployee = User::where('id', $request->employee_id)
+                        ->where('role', '!=', 'pelanggan')
+                        ->where(function ($q) {
+                            $q->whereNull('employee_status')->orWhere('employee_status', '!=', 'nonaktif');
+                        })
+                        ->first();
+
+                    if ($validEmployee) {
+                        $discountAmount = $totalBeforeDiscount * ($validEmployee->employee_discount / 100);
                     }
+                }
+
+                if ($request->payment_method === 'employee_debt' && !$validEmployee) {
+                    throw new \RuntimeException('Karyawan untuk metode Potong Gaji tidak valid atau sedang nonaktif.');
                 }
 
                 $manualDiscount = max(0, (float) ($request->manual_discount ?? 0));
                 $afterEmpDiscount = max(0, $totalBeforeDiscount - $discountAmount);
                 $manualDiscount = min($manualDiscount, $afterEmpDiscount);
                 $totalAmount = max(0, $afterEmpDiscount - $manualDiscount);
+
+                $nonCashMethods = ['employee_debt', 'deposit', 'customer_debt'];
+                if (!in_array($request->payment_method, $nonCashMethods, true) && (float) $request->paid_amount < $totalAmount) {
+                    throw new \RuntimeException('Nominal pembayaran kurang dari total belanja (Rp ' . number_format($totalAmount, 0, ',', '.') . ').');
+                }
 
                 $sale->update([
                     'total_amount' => $totalAmount,
@@ -225,7 +255,6 @@ class PosController extends Controller
 
                 // Resolve wallet
                 $walletId = $request->wallet_id ? (int) $request->wallet_id : null;
-                $nonCashMethods = ['employee_debt', 'deposit', 'customer_debt'];
                 if (!in_array($request->payment_method, $nonCashMethods, true)) {
                     $walletId = StoreSetting::current()->resolveWalletId($request->payment_method, $walletId);
                 }
@@ -378,105 +407,142 @@ class PosController extends Controller
 
     public function voidSale(Request $request, Sale $sale)
     {
-        if ($sale->status === 'cancelled') {
-            return back()->with('error', 'Struk ini sudah pernah dibatalkan / diretur.');
-        }
-
         $reason = trim((string) $request->input('reason', 'Retur / Pembatalan Struk Kasir'));
 
-        DB::transaction(function () use ($sale, $reason) {
-            $sale->load(['items.product', 'payments', 'customer']);
+        $voided = DB::transaction(function () use ($sale, $reason) {
+            $lockedSale = Sale::with(['items.product', 'payments', 'customer'])
+                ->lockForUpdate()
+                ->findOrFail($sale->id);
+
+            if ($lockedSale->status === 'cancelled') {
+                return false;
+            }
 
             // 1. Kembalikan stok berdasarkan StockLedger keluar yang tercatat untuk sale ini
-            $outLedgers = StockLedger::where('reference_type', get_class($sale))
-                ->where('reference_id', $sale->id)
+            $outLedgers = StockLedger::where('reference_type', get_class($lockedSale))
+                ->where('reference_id', $lockedSale->id)
                 ->where('type', 'out')
                 ->get();
 
+            $runningStock = [];
             if ($outLedgers->isNotEmpty()) {
                 foreach ($outLedgers as $ledger) {
-                    $product = Product::withStock()->find($ledger->product_id);
+                    $product = Product::lockForUpdate()->find($ledger->product_id);
                     if (!$product) {
                         continue;
                     }
-                    $stockBefore = $product->current_stock;
+                    $stockBefore = $runningStock[$product->id] ?? $product->current_stock;
+                    $stockAfter = $stockBefore + $ledger->qty;
+                    $runningStock[$product->id] = $stockAfter;
+
                     StockLedger::create([
                         'product_id' => $product->id,
                         'user_id' => auth()->id(),
                         'type' => 'in',
                         'qty' => $ledger->qty,
                         'stock_before' => $stockBefore,
-                        'stock_after' => $stockBefore + $ledger->qty,
-                        'reference_type' => get_class($sale),
-                        'reference_id' => $sale->id,
-                        'description' => "Retur Struk {$sale->invoice_number}: {$reason}",
+                        'stock_after' => $stockAfter,
+                        'reference_type' => get_class($lockedSale),
+                        'reference_id' => $lockedSale->id,
+                        'description' => "Retur Struk {$lockedSale->invoice_number}: {$reason}",
                     ]);
                 }
             } else {
-                foreach ($sale->items as $item) {
-                    $product = Product::withStock()->find($item->product_id);
+                foreach ($lockedSale->items as $item) {
+                    $product = Product::lockForUpdate()->find($item->product_id);
                     if (!$product) {
                         continue;
                     }
-                    $stockBefore = $product->current_stock;
+                    $stockBefore = $runningStock[$product->id] ?? $product->current_stock;
+                    $stockAfter = $stockBefore + $item->qty;
+                    $runningStock[$product->id] = $stockAfter;
+
                     StockLedger::create([
                         'product_id' => $product->id,
                         'user_id' => auth()->id(),
                         'type' => 'in',
                         'qty' => $item->qty,
                         'stock_before' => $stockBefore,
-                        'stock_after' => $stockBefore + $item->qty,
-                        'reference_type' => get_class($sale),
-                        'reference_id' => $sale->id,
-                        'description' => "Retur Struk {$sale->invoice_number}: {$reason}",
+                        'stock_after' => $stockAfter,
+                        'reference_type' => get_class($lockedSale),
+                        'reference_id' => $lockedSale->id,
+                        'description' => "Retur Struk {$lockedSale->invoice_number}: {$reason}",
                     ]);
                 }
             }
 
             // 2. Kembalikan pembayaran sesuai metode
-            $payment = $sale->payments->first();
+            $payment = $lockedSale->payments->first();
             if ($payment) {
-                if ($payment->method === 'deposit' && $sale->customer) {
-                    $sale->customer->increment('deposit_balance', $sale->total_amount);
-                    DepositLedger::create([
-                        'customer_id' => $sale->customer->id,
-                        'user_id' => auth()->id(),
-                        'type' => 'in',
-                        'amount' => $sale->total_amount,
-                        'description' => "Refund Retur Struk {$sale->invoice_number}",
-                    ]);
-                } elseif ($payment->method === 'customer_debt' && $sale->customer) {
-                    $deduct = min((float) $sale->customer->debt_balance, (float) $sale->total_amount);
-                    if ($deduct > 0) {
-                        $sale->customer->decrement('debt_balance', $deduct);
+                if ($payment->method === 'deposit' && $lockedSale->customer) {
+                    $lockedCustomer = Customer::lockForUpdate()->find($lockedSale->customer->id);
+                    if ($lockedCustomer) {
+                        $lockedCustomer->increment('deposit_balance', $lockedSale->total_amount);
+                        DepositLedger::create([
+                            'customer_id' => $lockedCustomer->id,
+                            'user_id' => auth()->id(),
+                            'type' => 'in',
+                            'amount' => $lockedSale->total_amount,
+                            'description' => "Refund Retur Struk {$lockedSale->invoice_number}",
+                        ]);
                     }
-                    CustomerDebtLedger::create([
-                        'customer_id' => $sale->customer->id,
-                        'user_id' => auth()->id(),
-                        'type' => 'out',
-                        'amount' => $sale->total_amount,
-                        'description' => "Batal / Retur Bon Struk {$sale->invoice_number}",
-                    ]);
+                } elseif ($payment->method === 'customer_debt' && $lockedSale->customer) {
+                    $lockedCustomer = Customer::lockForUpdate()->find($lockedSale->customer->id);
+                    if ($lockedCustomer) {
+                        $deduct = min((float) $lockedCustomer->debt_balance, (float) $lockedSale->total_amount);
+                        if ($deduct > 0) {
+                            $lockedCustomer->decrement('debt_balance', $deduct);
+                        }
+                        CustomerDebtLedger::create([
+                            'customer_id' => $lockedCustomer->id,
+                            'user_id' => auth()->id(),
+                            'type' => 'out',
+                            'amount' => $lockedSale->total_amount,
+                            'description' => "Batal / Retur Bon Struk {$lockedSale->invoice_number}",
+                        ]);
+                    }
                 } elseif (in_array($payment->method, ['cash', 'transfer', 'qris'], true)) {
                     CashLedger::create([
                         'user_id' => auth()->id(),
                         'wallet_id' => $payment->wallet_id ?: Wallet::where('is_active', true)->value('id'),
                         'type' => 'out',
                         'category' => 'retur_penjualan',
-                        'amount' => $sale->total_amount,
-                        'description' => "Refund Retur Struk {$sale->invoice_number}: {$reason}",
-                        'reference_type' => get_class($sale),
-                        'reference_id' => $sale->id,
+                        'amount' => $lockedSale->total_amount,
+                        'description' => "Refund Retur Struk {$lockedSale->invoice_number}: {$reason}",
+                        'reference_type' => get_class($lockedSale),
+                        'reference_id' => $lockedSale->id,
                         'date' => date('Y-m-d'),
                     ]);
                 } elseif ($payment->method === 'employee_debt') {
-                    EmployeeDebt::where('sale_id', $sale->id)->where('status', 'unpaid')->delete();
+                    EmployeeDebt::where('sale_id', $lockedSale->id)->where('status', 'unpaid')->delete();
+                    $alreadyDeductedInPayroll = (float) EmployeeDebt::where('sale_id', $lockedSale->id)
+                        ->where('status', 'paid')
+                        ->sum('amount');
+
+                    if ($alreadyDeductedInPayroll > 0) {
+                        CashLedger::create([
+                            'user_id' => auth()->id(),
+                            'wallet_id' => Wallet::where('is_active', true)->value('id'),
+                            'type' => 'out',
+                            'category' => 'retur_penjualan',
+                            'amount' => $alreadyDeductedInPayroll,
+                            'description' => "Kompensasi Retur Struk Potong Gaji {$lockedSale->invoice_number} (Sudah Terpotong Gaji): {$reason}",
+                            'reference_type' => get_class($lockedSale),
+                            'reference_id' => $lockedSale->id,
+                            'date' => date('Y-m-d'),
+                        ]);
+                    }
                 }
             }
 
-            $sale->update(['status' => 'cancelled']);
+            $lockedSale->update(['status' => 'cancelled']);
+            return $lockedSale->invoice_number;
         });
 
-        return back()->with('success', "Struk {$sale->invoice_number} berhasil dibatalkan. Stok dan kas/deposit sudah dikembalikan.");
+        if ($voided === false) {
+            return back()->with('error', 'Struk ini sudah pernah dibatalkan / diretur.');
+        }
+
+        return back()->with('success', "Struk {$voided} berhasil dibatalkan. Stok dan kas/deposit sudah dikembalikan.");
     }
 }

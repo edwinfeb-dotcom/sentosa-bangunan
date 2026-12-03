@@ -85,33 +85,42 @@ class ProjectController extends Controller
             'notes' => 'nullable|string|max:255',
         ]);
 
-        DB::transaction(function () use ($request, $project) {
-            $walletId = $request->wallet_id ?: \App\Models\Wallet::where('is_active', true)->value('id');
-            $payment = \App\Models\ProjectPayment::create([
-                'project_id' => $project->id,
-                'user_id' => auth()->id(),
-                'wallet_id' => $walletId,
-                'amount' => $request->amount,
-                'payment_date' => $request->payment_date,
-                'notes' => $request->notes,
-            ]);
+        try {
+            DB::transaction(function () use ($request, $project) {
+                $lockedProject = Project::lockForUpdate()->findOrFail($project->id);
+                if (in_array($lockedProject->status, ['completed', 'cancelled'], true)) {
+                    throw new \RuntimeException('Proyek berstatus Selesai/Dibatalkan tidak dapat menerima pembayaran baru.');
+                }
 
-            $project->increment('paid_amount', $request->amount);
+                $walletId = $request->wallet_id ?: \App\Models\Wallet::where('is_active', true)->value('id');
+                $payment = \App\Models\ProjectPayment::create([
+                    'project_id' => $lockedProject->id,
+                    'user_id' => auth()->id(),
+                    'wallet_id' => $walletId,
+                    'amount' => $request->amount,
+                    'payment_date' => $request->payment_date,
+                    'notes' => $request->notes,
+                ]);
 
-            \App\Models\CashLedger::create([
-                'user_id' => auth()->id(),
-                'wallet_id' => $walletId,
-                'type' => 'in',
-                'category' => 'pembayaran_proyek',
-                'amount' => $request->amount,
-                'description' => "Pembayaran Proyek: {$project->name}" . ($request->notes ? " ({$request->notes})" : ''),
-                'reference_type' => \App\Models\ProjectPayment::class,
-                'reference_id' => $payment->id,
-                'date' => $request->payment_date,
-            ]);
-        });
+                $lockedProject->increment('paid_amount', $request->amount);
 
-        return back()->with('success', 'Pembayaran / termin proyek berhasil dicatat ke Buku Kas.');
+                \App\Models\CashLedger::create([
+                    'user_id' => auth()->id(),
+                    'wallet_id' => $walletId,
+                    'type' => 'in',
+                    'category' => 'pembayaran_proyek',
+                    'amount' => $request->amount,
+                    'description' => "Pembayaran Proyek: {$lockedProject->name}" . ($request->notes ? " ({$request->notes})" : ''),
+                    'reference_type' => \App\Models\ProjectPayment::class,
+                    'reference_id' => $payment->id,
+                    'date' => $request->payment_date,
+                ]);
+            });
+
+            return back()->with('success', 'Pembayaran / termin proyek berhasil dicatat ke Buku Kas.');
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 
     public function printInvoice(Project $project)
@@ -132,7 +141,12 @@ class ProjectController extends Controller
 
         try {
             DB::transaction(function () use ($request, $project) {
-                $product = Product::withStock()->findOrFail($request->product_id);
+                $lockedProject = Project::lockForUpdate()->findOrFail($project->id);
+                if (in_array($lockedProject->status, ['completed', 'cancelled'], true)) {
+                    throw new \RuntimeException('Proyek berstatus Selesai/Dibatalkan tidak dapat menambah material.');
+                }
+
+                $product = Product::lockForUpdate()->findOrFail($request->product_id);
                 $stockBefore = $product->current_stock;
                 if ($stockBefore < $request->qty) {
                     throw new \RuntimeException("Stok {$product->name} tidak mencukupi (tersisa {$stockBefore} {$product->unit}).");
@@ -141,7 +155,7 @@ class ProjectController extends Controller
                 $subtotal = $request->qty * $request->unit_price;
 
                 $material = ProjectMaterial::create([
-                    'project_id' => $project->id,
+                    'project_id' => $lockedProject->id,
                     'product_id' => $product->id,
                     'user_id' => auth()->id(),
                     'qty' => $request->qty,
@@ -160,7 +174,7 @@ class ProjectController extends Controller
                     'stock_after' => $stockBefore - $request->qty,
                     'reference_type' => ProjectMaterial::class,
                     'reference_id' => $material->id,
-                    'description' => "Realisasi Material Proyek: {$project->name}",
+                    'description' => "Realisasi Material Proyek: {$lockedProject->name}",
                 ]);
             });
 
@@ -181,8 +195,13 @@ class ProjectController extends Controller
 
         try {
             DB::transaction(function () use ($request, $project) {
-                $product = Product::withStock()->findOrFail($request->product_id);
-                $netTaken = (int) ProjectMaterial::where('project_id', $project->id)
+                $lockedProject = Project::lockForUpdate()->findOrFail($project->id);
+                if (in_array($lockedProject->status, ['completed', 'cancelled'], true)) {
+                    throw new \RuntimeException('Proyek berstatus Selesai/Dibatalkan tidak dapat memproses retur material.');
+                }
+
+                $product = Product::lockForUpdate()->findOrFail($request->product_id);
+                $netTaken = (int) ProjectMaterial::where('project_id', $lockedProject->id)
                     ->where('product_id', $product->id)
                     ->sum('qty');
 
@@ -190,7 +209,7 @@ class ProjectController extends Controller
                     throw new \RuntimeException("Jumlah retur melebihi total material terpakai pada proyek ini ({$netTaken} {$product->unit}).");
                 }
 
-                $lastPrice = (float) (ProjectMaterial::where('project_id', $project->id)
+                $lastPrice = (float) (ProjectMaterial::where('project_id', $lockedProject->id)
                     ->where('product_id', $product->id)
                     ->where('qty', '>', 0)
                     ->latest('id')
@@ -198,7 +217,7 @@ class ProjectController extends Controller
 
                 $returnQty = (int) $request->qty;
                 $material = ProjectMaterial::create([
-                    'project_id' => $project->id,
+                    'project_id' => $lockedProject->id,
                     'product_id' => $product->id,
                     'user_id' => auth()->id(),
                     'qty' => -$returnQty,
@@ -218,7 +237,7 @@ class ProjectController extends Controller
                     'stock_after' => $stockBefore + $returnQty,
                     'reference_type' => ProjectMaterial::class,
                     'reference_id' => $material->id,
-                    'description' => "Retur Sisa Material Proyek: {$project->name}",
+                    'description' => "Retur Sisa Material Proyek: {$lockedProject->name}",
                 ]);
             });
 

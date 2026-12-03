@@ -37,4 +37,21 @@ class Wallet extends Model
         $out = (float) $this->cashLedgers()->where('type', 'out')->sum('amount');
         return (float) $this->initial_balance + $in - $out;
     }
+
+    /**
+     * Lock wallet inside an open DB transaction and verify balance is enough for an outflow.
+     */
+    public static function lockAndEnsureSufficientBalance(int $walletId, float $amount): self
+    {
+        $wallet = self::lockForUpdate()->findOrFail($walletId);
+        $balance = $wallet->current_balance;
+        if ($balance < $amount) {
+            throw new \RuntimeException(
+                "Saldo dompet {$wallet->name} tidak mencukupi (tersisa Rp "
+                . number_format($balance, 0, ',', '.') . ').'
+            );
+        }
+
+        return $wallet;
+    }
 }

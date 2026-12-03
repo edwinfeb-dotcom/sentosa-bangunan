@@ -16,4 +16,9 @@ class Payroll extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function employeeDebts()
+    {
+        return $this->hasMany(EmployeeDebt::class);
+    }
 }

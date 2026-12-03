@@ -8,6 +8,7 @@ use App\Models\CashLedger;
 use App\Models\Customer;
 use App\Models\CustomerDebtLedger;
 use App\Models\DepositLedger;
+use App\Models\Project;
 use App\Models\PublicOrder;
 use App\Models\Sale;
 use App\Models\Wallet;
@@ -137,6 +138,14 @@ class CustomerController extends Controller
 
     public function destroy(Customer $customer)
     {
+        if ((float) $customer->deposit_balance > 0 || (float) $customer->debt_balance > 0) {
+            return back()->with('error', 'Pelanggan masih memiliki saldo deposit atau sisa bon sehingga tidak dapat dihapus.');
+        }
+
+        if (Sale::where('customer_id', $customer->id)->exists() || Project::where('customer_id', $customer->id)->exists()) {
+            return back()->with('error', 'Pelanggan sudah memiliki riwayat transaksi atau proyek sehingga tidak dapat dihapus. Nonaktifkan saja melalui Edit.');
+        }
+
         $customer->delete();
         return redirect()->route('master.customers.index')->with('success', 'Pelanggan berhasil dihapus.');
     }
@@ -145,22 +154,37 @@ class CustomerController extends Controller
     {
         $request->validate([
             'amount' => 'required|numeric|min:1',
+            'wallet_id' => 'nullable|exists:wallets,id',
             'description' => 'nullable|string|max:255',
         ]);
 
         DB::transaction(function () use ($request, $customer) {
-            $customer->increment('deposit_balance', $request->amount);
+            $locked = Customer::lockForUpdate()->findOrFail($customer->id);
+            $amount = (float) $request->amount;
+            $locked->increment('deposit_balance', $amount);
 
             DepositLedger::create([
-                'customer_id' => $customer->id,
+                'customer_id' => $locked->id,
                 'user_id' => auth()->id(),
                 'type' => 'in',
-                'amount' => $request->amount,
-                'description' => $request->description ?? 'Top Up Deposit',
+                'amount' => $amount,
+                'description' => $request->description ?: 'Top Up Deposit',
+            ]);
+
+            CashLedger::create([
+                'user_id' => auth()->id(),
+                'wallet_id' => $request->wallet_id ?: Wallet::where('is_active', true)->value('id'),
+                'type' => 'in',
+                'category' => 'deposit_pelanggan',
+                'amount' => $amount,
+                'description' => ($request->description ?: 'Top Up Deposit') . ' — ' . $locked->name,
+                'reference_type' => Customer::class,
+                'reference_id' => $locked->id,
+                'date' => date('Y-m-d'),
             ]);
         });
 
-        return back()->with('success', 'Saldo deposit berhasil ditambahkan.');
+        return back()->with('success', 'Saldo deposit berhasil ditambahkan dan tercatat masuk ke Buku Kas.');
     }
 
     public function recordDebt(Request $request, Customer $customer)

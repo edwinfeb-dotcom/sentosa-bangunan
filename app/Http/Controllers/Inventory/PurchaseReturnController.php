@@ -69,13 +69,22 @@ class PurchaseReturnController extends Controller
                 ]);
 
                 $totalAmount = 0;
+                $lockedProducts = [];
+                $runningStock = [];
 
                 foreach ($request->items as $item) {
-                    $product = Product::withStock()->find($item['product_id']);
-                    $stockBefore = $product->current_stock;
+                    $productId = (int) $item['product_id'];
+                    if (!isset($lockedProducts[$productId])) {
+                        $lockedProducts[$productId] = Product::lockForUpdate()->findOrFail($productId);
+                        $runningStock[$productId] = $lockedProducts[$productId]->current_stock;
+                    }
+                    $product = $lockedProducts[$productId];
+                    $stockBefore = $runningStock[$productId];
                     if ($stockBefore < $item['qty']) {
                         throw new \RuntimeException("Stok {$product->name} tidak cukup untuk diretur (tersisa {$stockBefore}).");
                     }
+                    $stockAfter = $stockBefore - (int) $item['qty'];
+                    $runningStock[$productId] = $stockAfter;
 
                     $subtotal = $item['qty'] * $item['price'];
                     $totalAmount += $subtotal;
@@ -94,7 +103,7 @@ class PurchaseReturnController extends Controller
                         'type' => 'out',
                         'qty' => $item['qty'],
                         'stock_before' => $stockBefore,
-                        'stock_after' => $stockBefore - $item['qty'],
+                        'stock_after' => $stockAfter,
                         'reference_type' => PurchaseReturn::class,
                         'reference_id' => $return->id,
                         'description' => 'Retur Supplier: ' . $return->return_number,
@@ -108,6 +117,7 @@ class PurchaseReturnController extends Controller
                     $invoices = SupplierInvoice::where('supplier_id', $request->supplier_id)
                         ->where('status', '!=', 'paid')
                         ->orderBy('id')
+                        ->lockForUpdate()
                         ->get();
 
                     foreach ($invoices as $invoice) {
@@ -125,6 +135,22 @@ class PurchaseReturnController extends Controller
                             'status' => $newPaid >= $invoice->total_amount ? 'paid' : 'partial',
                         ]);
                         $remainingToCut -= $cut;
+                    }
+
+                    // Kelebihan nilai retur di atas total hutang supplier dicatat sebagai refund kas masuk
+                    if ($remainingToCut > 0.01) {
+                        $walletId = $request->wallet_id ?: Wallet::where('is_active', true)->value('id');
+                        CashLedger::create([
+                            'user_id' => auth()->id(),
+                            'wallet_id' => $walletId,
+                            'type' => 'in',
+                            'category' => 'retur_pembelian',
+                            'amount' => $remainingToCut,
+                            'description' => 'Kelebihan Retur Supplier (Semua Nota Lunas): ' . $return->return_number,
+                            'reference_type' => PurchaseReturn::class,
+                            'reference_id' => $return->id,
+                            'date' => $request->return_date,
+                        ]);
                     }
                 } elseif ($request->resolution === 'cash_refund' && $totalAmount > 0) {
                     $walletId = $request->wallet_id ?: Wallet::where('is_active', true)->value('id');

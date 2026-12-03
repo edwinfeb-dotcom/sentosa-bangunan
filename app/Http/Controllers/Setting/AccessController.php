@@ -38,10 +38,18 @@ class AccessController extends Controller
 
     public function update(Request $request, User $user)
     {
+        if ($user->role === 'pelanggan') {
+            abort(404);
+        }
+
         $request->validate([
             'role' => 'required|in:owner,admin,super_admin,kasir,gudang,driver,karyawan',
             'password' => 'nullable|min:4',
         ]);
+
+        if ($user->id === auth()->id() && $request->role !== $user->role) {
+            return back()->with('error', 'Anda tidak dapat menurunkan atau mengubah peran akun Anda sendiri yang sedang login.');
+        }
 
         $data = ['role' => $request->role];
 
@@ -56,6 +64,10 @@ class AccessController extends Controller
 
     public function toggleStatus(User $user)
     {
+        if ($user->role === 'pelanggan') {
+            abort(404);
+        }
+
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang login.');
         }

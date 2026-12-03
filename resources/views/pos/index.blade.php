@@ -433,6 +433,27 @@
                             <i class="ph ph-qr-code me-1"></i>Lihat QRIS
                         </button>
                     </div>
+                    @php
+                        $posBankWallets = $wallets->whereIn('type', ['bank', 'ewallet'])->filter(fn ($w) => !empty($w->account_number));
+                    @endphp
+                    <div x-show="paymentMethod === 'transfer'" class="mt-2 p-2 rounded border bg-light">
+                        <div class="fw-bold small text-dark mb-1"><i class="ph ph-bank text-primary me-1"></i>Nomor Rekening Transfer Toko</div>
+                        @forelse($posBankWallets as $bw)
+                            <div class="bg-white border rounded px-2 py-1 mb-1 d-flex justify-content-between align-items-center gap-2 cursor-pointer"
+                                 :class="String(walletId) === '{{ $bw->id }}' ? 'border-primary bg-primary bg-opacity-10' : ''"
+                                 @click="walletId = '{{ $bw->id }}'">
+                                <div class="small lh-sm">
+                                    <div class="fw-bold text-dark">{{ $bw->name }}</div>
+                                    <div class="text-muted" style="font-size: 0.7rem;">a.n. {{ $bw->account_holder ?: ($storeSetting->store_name ?? 'Sentosa Bangunan') }}</div>
+                                </div>
+                                <span class="fw-bold text-primary font-monospace small">{{ $bw->account_number }}</span>
+                            </div>
+                        @empty
+                            <div class="text-muted" style="font-size: 0.74rem;">
+                                Nomor rekening bank belum diisi. Lengkapi di menu <strong>Profil Toko &amp; Rekening</strong>.
+                            </div>
+                        @endforelse
+                    </div>
                 </div>
 
                 <button type="button" class="btn btn-primary btn-lg w-100 mt-2"

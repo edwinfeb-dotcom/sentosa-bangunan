@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CashLedger;
 use App\Models\Wallet;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 class CashLedgerController extends Controller
@@ -55,17 +56,27 @@ class CashLedgerController extends Controller
             'date' => 'required|date',
         ]);
 
-        CashLedger::create([
-            'user_id' => auth()->id(),
-            'wallet_id' => $request->wallet_id,
-            'type' => $request->type,
-            'category' => $request->category ?? 'operasional',
-            'amount' => $request->amount,
-            'description' => $request->description,
-            'date' => $request->date,
-        ]);
+        try {
+            DB::transaction(function () use ($request) {
+                if ($request->type === 'out' && $request->filled('wallet_id')) {
+                    Wallet::lockAndEnsureSufficientBalance((int) $request->wallet_id, (float) $request->amount);
+                }
 
-        return redirect()->route('finance.cash-ledger.index')->with('success', 'Catatan kas berhasil ditambahkan.');
+                CashLedger::create([
+                    'user_id' => auth()->id(),
+                    'wallet_id' => $request->wallet_id,
+                    'type' => $request->type,
+                    'category' => $request->category ?? 'operasional',
+                    'amount' => $request->amount,
+                    'description' => $request->description,
+                    'date' => $request->date,
+                ]);
+            });
+
+            return redirect()->route('finance.cash-ledger.index')->with('success', 'Catatan kas berhasil ditambahkan.');
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
     }
 
     public function destroy(CashLedger $cashLedger)

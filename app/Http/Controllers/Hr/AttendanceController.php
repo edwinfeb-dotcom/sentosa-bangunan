@@ -9,6 +9,7 @@ use App\Models\AttendanceQrSession;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -129,60 +130,50 @@ class AttendanceController extends Controller
         }
 
         $user = auth()->user();
-        $attendance = Attendance::where('user_id', $user->id)
-            ->whereDate('date', $today)
-            ->first();
 
-        if (!$attendance) {
-            Attendance::create([
-                'user_id' => $user->id,
-                'status' => 'hadir',
-                'date' => $today,
-                'clock_in' => $now->format('H:i:s'),
-                'check_in_method' => 'qr',
-                'notes' => 'Absen Masuk via Scan QR',
+        $scanResult = DB::transaction(function () use ($user, $today, $now) {
+            User::whereKey($user->id)->lockForUpdate()->first();
+            $attendance = Attendance::where('user_id', $user->id)
+                ->whereDate('date', $today)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$attendance) {
+                Attendance::create([
+                    'user_id' => $user->id,
+                    'status' => 'hadir',
+                    'date' => $today,
+                    'clock_in' => $now->format('H:i:s'),
+                    'check_in_method' => 'qr',
+                    'notes' => 'Absen Masuk via Scan QR',
+                ]);
+
+                return [true, 'Scan QR berhasil! Absen Masuk tercatat pada pukul ' . $now->format('H:i') . ' WIB.', 200];
+            }
+
+            if ($attendance->status !== 'hadir') {
+                return [false, 'Status absensi Anda hari ini sudah tercatat sebagai ' . strtoupper($attendance->status) . '.', 422];
+            }
+
+            if ($attendance->clock_out) {
+                return [true, 'Absensi QR Anda hari ini sudah lengkap (Masuk ' . $attendance->clock_in . ' & Pulang ' . $attendance->clock_out . ').', 200];
+            }
+
+            $calc = $this->calculateClockOutMetrics($user, $today, $attendance->clock_in, $now);
+
+            $attendance->update([
+                'clock_out' => $now->format('H:i:s'),
+                'check_in_method' => $attendance->check_in_method === 'qr' ? 'qr' : 'manual+qr',
+                'hok' => $calc['hok'],
+                'overtime_hours' => $calc['overtime_hours'],
+                'overtime_pay' => $calc['overtime_pay'],
+                'notes' => trim(($attendance->notes ? $attendance->notes . ' | ' : '') . 'Pulang via Scan QR'),
             ]);
 
-            return $this->respondScan(
-                $request,
-                true,
-                'Scan QR berhasil! Absen Masuk tercatat pada pukul ' . $now->format('H:i') . ' WIB.'
-            );
-        }
+            return [true, 'Scan QR berhasil! Absen Pulang tercatat pada ' . $now->format('H:i') . ' WIB (HOK: ' . $calc['hok'] . ').', 200];
+        });
 
-        if ($attendance->status !== 'hadir') {
-            return $this->respondScan(
-                $request,
-                false,
-                'Status absensi Anda hari ini sudah tercatat sebagai ' . strtoupper($attendance->status) . '.',
-                422
-            );
-        }
-
-        if ($attendance->clock_out) {
-            return $this->respondScan(
-                $request,
-                true,
-                'Absensi QR Anda hari ini sudah lengkap (Masuk ' . $attendance->clock_in . ' & Pulang ' . $attendance->clock_out . ').'
-            );
-        }
-
-        $calc = $this->calculateClockOutMetrics($user, $today, $attendance->clock_in, $now);
-
-        $attendance->update([
-            'clock_out' => $now->format('H:i:s'),
-            'check_in_method' => $attendance->check_in_method === 'qr' ? 'qr' : 'manual+qr',
-            'hok' => $calc['hok'],
-            'overtime_hours' => $calc['overtime_hours'],
-            'overtime_pay' => $calc['overtime_pay'],
-            'notes' => trim(($attendance->notes ? $attendance->notes . ' | ' : '') . 'Pulang via Scan QR'),
-        ]);
-
-        return $this->respondScan(
-            $request,
-            true,
-            'Scan QR berhasil! Absen Pulang tercatat pada ' . $now->format('H:i') . ' WIB (HOK: ' . $calc['hok'] . ').'
-        );
+        return $this->respondScan($request, $scanResult[0], $scanResult[1], $scanResult[2]);
     }
 
     public function clockIn()
@@ -190,19 +181,31 @@ class AttendanceController extends Controller
         $now = Carbon::now('Asia/Pontianak');
         $today = $now->format('Y-m-d');
 
-        $exists = Attendance::where('user_id', auth()->id())->whereDate('date', $today)->exists();
-        if ($exists) {
+        $created = DB::transaction(function () use ($today, $now) {
+            User::whereKey(auth()->id())->lockForUpdate()->first();
+            $exists = Attendance::where('user_id', auth()->id())
+                ->whereDate('date', $today)
+                ->lockForUpdate()
+                ->exists();
+            if ($exists) {
+                return false;
+            }
+
+            Attendance::create([
+                'user_id' => auth()->id(),
+                'status' => 'hadir',
+                'date' => $today,
+                'clock_in' => $now->format('H:i:s'),
+                'check_in_method' => 'manual',
+                'notes' => 'Clock In manual',
+            ]);
+
+            return true;
+        });
+
+        if (!$created) {
             return back()->with('error', 'Anda sudah melakukan Clock In hari ini.');
         }
-
-        Attendance::create([
-            'user_id' => auth()->id(),
-            'status' => 'hadir',
-            'date' => $today,
-            'clock_in' => $now->format('H:i:s'),
-            'check_in_method' => 'manual',
-            'notes' => 'Clock In manual',
-        ]);
 
         return back()->with('success', 'Clock In berhasil. Selamat bekerja!');
     }
@@ -211,20 +214,32 @@ class AttendanceController extends Controller
     {
         $now = Carbon::now('Asia/Pontianak');
         $today = $now->format('Y-m-d');
-        $attendance = Attendance::where('user_id', auth()->id())->whereDate('date', $today)->first();
 
-        if (!$attendance || $attendance->clock_out || $attendance->status !== 'hadir') {
+        $updated = DB::transaction(function () use ($today, $now) {
+            $attendance = Attendance::where('user_id', auth()->id())
+                ->whereDate('date', $today)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$attendance || $attendance->clock_out || $attendance->status !== 'hadir') {
+                return false;
+            }
+
+            $calc = $this->calculateClockOutMetrics(auth()->user(), $today, $attendance->clock_in, $now);
+
+            $attendance->update([
+                'clock_out' => $now->format('H:i:s'),
+                'hok' => $calc['hok'],
+                'overtime_hours' => $calc['overtime_hours'],
+                'overtime_pay' => $calc['overtime_pay'],
+            ]);
+
+            return true;
+        });
+
+        if (!$updated) {
             return back()->with('error', 'Anda belum Clock In atau sudah Clock Out.');
         }
-
-        $calc = $this->calculateClockOutMetrics(auth()->user(), $today, $attendance->clock_in, $now);
-
-        $attendance->update([
-            'clock_out' => $now->format('H:i:s'),
-            'hok' => $calc['hok'],
-            'overtime_hours' => $calc['overtime_hours'],
-            'overtime_pay' => $calc['overtime_pay'],
-        ]);
 
         return back()->with('success', 'Clock Out berhasil. Terima kasih atas kerja kerasnya hari ini!');
     }
