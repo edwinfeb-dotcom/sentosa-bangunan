@@ -76,7 +76,7 @@
                     </div>
 
                     <div class="row">
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="purchase_price" class="form-label fw-medium">Harga Beli (HPP)</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light border-end-0">Rp</span>
@@ -85,7 +85,7 @@
                             @error('purchase_price') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="selling_price" class="form-label fw-medium">Harga Jual</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light border-end-0">Rp</span>
@@ -95,13 +95,13 @@
                             @error('selling_price') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="initial_stock" class="form-label fw-medium">{{ isset($product) ? 'Stok Saat Ini' : 'Stok Awal' }}</label>
                             <input type="number" class="form-control @error('initial_stock') is-invalid @enderror" id="initial_stock" name="initial_stock" value="{{ old('initial_stock', isset($product) ? $product->current_stock : 0) }}" min="0">
                             @error('initial_stock') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="stock_minimum" class="form-label fw-medium">Minimal Stok</label>
                             <input type="number" class="form-control @error('stock_minimum') is-invalid @enderror" id="stock_minimum" name="stock_minimum" value="{{ old('stock_minimum', $product->stock_minimum ?? 0) }}" required min="0">
                             @error('stock_minimum') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -109,25 +109,25 @@
                     </div>
 
                     <div class="row">
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="rack_location" class="form-label fw-medium">Lokasi Rak (Opsional)</label>
                             <input type="text" class="form-control @error('rack_location') is-invalid @enderror" id="rack_location" name="rack_location" value="{{ old('rack_location', $product->rack_location ?? '') }}" placeholder="Contoh: A1 / Gudang">
                             @error('rack_location') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="margin_code" class="form-label fw-medium">Kode Margin (Opsional)</label>
                             <input type="text" class="form-control @error('margin_code') is-invalid @enderror" id="margin_code" name="margin_code" value="{{ old('margin_code', $product->margin_code ?? '') }}" placeholder="Contoh: K50">
                             @error('margin_code') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="secondary_unit" class="form-label fw-medium">Satuan Eceran (Opsional)</label>
                             <input type="text" class="form-control @error('secondary_unit') is-invalid @enderror" id="secondary_unit" name="secondary_unit" value="{{ old('secondary_unit', $product->secondary_unit ?? '') }}" placeholder="Contoh: Kg / Meter">
                             @error('secondary_unit') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
 
-                        <div class="col-md-3 mb-4">
+                        <div class="col-6 col-md-3 mb-4">
                             <label for="secondary_price" class="form-label fw-medium">Harga Eceran (Opsional)</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light border-end-0">Rp</span>

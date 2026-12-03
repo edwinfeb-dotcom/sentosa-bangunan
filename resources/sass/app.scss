@@ -41,7 +41,7 @@ $border-color: #e4e1da;
 html,
 body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -84,17 +84,16 @@ body {
   border-right: 1px solid var(--sb-border);
   display: flex;
   flex-direction: column;
-  position: sticky;
+  position: fixed;
+  left: 0;
   top: 0;
+  bottom: 0;
   height: 100vh;
   height: 100dvh;
   z-index: 1045;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 
   @media (max-width: 991.98px) {
-    position: fixed;
-    left: 0;
-    top: 0;
     transform: translateX(-100%);
     box-shadow: 12px 0 36px rgba(24, 24, 27, 0.14);
 
@@ -203,9 +202,20 @@ body {
 .app-main {
   flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   max-width: 100%;
   display: flex;
   flex-direction: column;
+
+  @media (min-width: 992px) {
+    margin-left: 264px;
+    width: calc(100% - 264px);
+  }
+}
+
+body.pos-fullscreen-mode .app-main {
+  margin-left: 0 !important;
+  width: 100% !important;
 }
 
 .app-main > main.container-fluid {
@@ -464,6 +474,17 @@ body {
   }
 }
 
+.input-group > .input-group-text {
+  padding: 0.48rem 0.65rem;
+  font-size: 0.84rem;
+}
+
+.input-group > .form-control {
+  min-width: 0;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+
 .btn {
   border-radius: 8px;
   font-weight: 600;
@@ -711,6 +732,7 @@ body {
     display: none !important;
   }
   .app-main {
+    margin-left: 0 !important;
     width: 100% !important;
   }
   .card {
