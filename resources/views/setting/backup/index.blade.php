@@ -10,6 +10,8 @@
     </div>
 </div>
 
+@include('partials.management-tabs')
+
 <div class="row g-4">
     <div class="col-md-6">
         <div class="card h-100">
@@ -51,7 +53,7 @@
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <i class="ph ph-clock-clockwise text-primary me-2"></i>
-            <strong>Backup Otomatis Harian (Pukul 00:00 WIB/WITA — Retensi 14 Hari)</strong>
+            <strong>Backup Otomatis Harian (Pukul 00:00 WIB/WITA, Retensi 14 Hari)</strong>
         </div>
         <form action="{{ route('setting.backup.run') }}" method="POST">
             @csrf

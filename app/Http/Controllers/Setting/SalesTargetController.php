@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setting;
 use App\Http\Controllers\Controller;
 use App\Models\CashLedger;
 use App\Models\Category;
+use App\Models\PeriodLock;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -164,13 +165,19 @@ class SalesTargetController extends Controller
             'daily_catchup_needed' => $dailyCatchupNeeded,
         ];
 
+        $periodLocks = PeriodLock::with('locker')
+            ->latest('id')
+            ->limit(15)
+            ->get();
+
         return view('setting.targets.index', compact(
             'targets',
             'currentTarget',
             'strategyMetrics',
             'fastMoving',
             'slowMoving',
-            'categories'
+            'categories',
+            'periodLocks'
         ));
     }
 
@@ -208,5 +215,40 @@ class SalesTargetController extends Controller
     {
         $target->delete();
         return back()->with('success', 'Target penjualan berhasil dihapus.');
+    }
+
+    public function storeLock(Request $request)
+    {
+        $request->validate([
+            'lock_type' => 'required|in:daily,monthly',
+            'lock_date' => 'required_if:lock_type,daily|nullable|date',
+            'month' => 'required_if:lock_type,monthly|nullable|integer|min:1|max:12',
+            'year' => 'required_if:lock_type,monthly|nullable|integer|min:2020|max:2100',
+            'reason' => 'nullable|string|max:255',
+        ]);
+
+        PeriodLock::create([
+            'lock_type' => $request->lock_type,
+            'lock_date' => $request->lock_type === 'daily' ? $request->lock_date : null,
+            'month' => $request->lock_type === 'monthly' ? $request->month : null,
+            'year' => $request->lock_type === 'monthly' ? $request->year : null,
+            'locked_by' => auth()->id(),
+            'reason' => trim((string) $request->reason) ?: 'Tutup Buku Operasional',
+            'is_locked' => true,
+        ]);
+
+        return back()->with('success', 'Tutup buku periode berhasil dikunci.');
+    }
+
+    public function toggleLock(Request $request, PeriodLock $periodLock)
+    {
+        $newState = !$periodLock->is_locked;
+        $reason = trim((string) $request->input('reason', ''));
+        $periodLock->update([
+            'is_locked' => $newState,
+            'reason' => $reason !== '' ? $reason : $periodLock->reason,
+        ]);
+
+        return back()->with('success', $newState ? 'Periode kembali dikunci.' : 'Periode tutup buku berhasil dibuka kembali.');
     }
 }

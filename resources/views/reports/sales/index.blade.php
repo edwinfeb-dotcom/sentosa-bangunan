@@ -20,6 +20,8 @@
     </div>
 </div>
 
+@include('partials.control-hub-tabs')
+
 <!-- Filter -->
 <div class="card mb-4 d-print-none">
     <div class="card-body p-3">

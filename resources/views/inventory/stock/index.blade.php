@@ -8,13 +8,11 @@
         <h2 class="page-title">Kartu Stok &amp; Stock Opname</h2>
         <p class="page-subtitle">Pantau seluruh mutasi stok masuk/keluar, cek barang menipis, dan sesuaikan stok fisik gudang.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="sb-toolbar-group">
         <a href="{{ route('inventory.stock.export', request()->query()) }}" class="btn btn-outline-primary">
             <i class="ph ph-file-xls"></i> Export Kartu Stok
         </a>
-        <a href="{{ route('master.products.index') }}" class="btn btn-light border">
-            <i class="ph ph-package"></i> Master Produk
-        </a>
+        <div class="sb-btn-divider d-none d-sm-block" aria-hidden="true"></div>
         <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#batchOpnameModal">
             <i class="ph ph-list-checks"></i> Opname Massal
         </button>
@@ -23,6 +21,8 @@
         </button>
     </div>
 </div>
+
+@include('partials.inventory-tabs')
 
 <!-- Ringkasan Stok -->
 <div class="row g-3 mb-4">

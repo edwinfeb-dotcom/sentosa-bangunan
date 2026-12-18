@@ -24,6 +24,8 @@
     @endif
 </div>
 
+@include('partials.fleet-asset-tabs')
+
 <!-- Ringkasan Angkutan -->
 <div class="row g-3 mb-4">
     <div class="{{ $canViewFleetFinance ? 'col-6 col-xl-3' : 'col-12 col-md-4' }}">
@@ -102,7 +104,7 @@
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th>Tujuan &amp; Ceklis</th>
@@ -117,7 +119,7 @@
                 <tbody>
                     @forelse($jobs as $job)
                     <tr>
-                        <td>
+                        <td data-label="Tujuan">
                             <div class="fw-semibold text-dark">{{ $job->destination }}</div>
                             @if(!empty($job->checklist))
                                 <div class="d-flex flex-wrap gap-1 mt-1">
@@ -132,26 +134,26 @@
                                 <small class="text-muted d-block mt-1">{{ $job->notes }}</small>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Armada &amp; Driver">
                             <div class="d-flex align-items-center gap-2">
                                 <span class="badge bg-dark">{{ $job->vehicle->plate_number ?? '-' }}</span>
                                 <span class="text-secondary">{{ $job->driver->name ?? '-' }}</span>
                             </div>
                         </td>
-                        <td class="small">{{ $job->departure_date->format('d/m/Y H:i') }}</td>
-                        <td class="fw-semibold">Rp {{ number_format($job->revenue, 0, ',', '.') }}</td>
-                        <td class="small">
+                        <td data-label="Berangkat" class="small">{{ $job->departure_date->format('d/m/Y H:i') }}</td>
+                        <td data-label="Pendapatan" class="fw-semibold">Rp {{ number_format($job->revenue, 0, ',', '.') }}</td>
+                        <td data-label="Biaya &amp; Komisi" class="small">
                             <div>BBM/Tol: Rp {{ number_format($job->operational_cost, 0, ',', '.') }}</div>
                             <div class="text-accent">Komisi: Rp {{ number_format($job->driver_commission, 0, ',', '.') }}</div>
                         </td>
-                        <td>
+                        <td data-label="Status">
                             @if($job->status === 'on_trip')
                                 <span class="badge bg-warning bg-opacity-10 text-warning">Di Jalan</span>
                             @else
                                 <span class="badge bg-success bg-opacity-10 text-success">Selesai</span>
                             @endif
                         </td>
-                        <td class="text-end">
+                        <td data-label="Aksi" class="text-end">
                             <div class="d-inline-flex gap-1 align-items-center">
                                 <a href="{{ route('fleet.jobs.waybill', $job->id) }}" class="btn btn-sm btn-light border" title="Cetak Surat Jalan">
                                     <i class="ph ph-printer"></i>
@@ -188,7 +190,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="7" class="sb-empty-cell text-center py-5 text-muted">
                             <i class="ph ph-map-pin fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada perjalanan armada.
                         </td>

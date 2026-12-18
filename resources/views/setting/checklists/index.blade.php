@@ -10,6 +10,8 @@
     </div>
 </div>
 
+@include('partials.management-tabs')
+
 <div class="row g-4">
     <div class="col-lg-4">
         <div class="card">

@@ -6,7 +6,7 @@
 <style>
     .qr-web-poster {
         background: #ffffff;
-        border: 2px solid #18181b;
+        border: 2px solid #1c1917;
         border-radius: 16px;
         padding: 2.25rem;
     }
@@ -19,7 +19,7 @@
             margin: 1cm auto !important;
         }
         .qr-web-poster {
-            border: 3px solid #18181b !important;
+            border: 3px solid #1c1917 !important;
             box-shadow: none !important;
             page-break-inside: avoid;
         }
@@ -134,7 +134,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         QRCode.toCanvas(canvas, url, {
             width: 260,
             margin: 2,
-            color: { dark: '#18181b', light: '#ffffff' }
+            color: { dark: '#1c1917', light: '#ffffff' }
         });
 
         document.getElementById('btn-download-catalog-qr')?.addEventListener('click', function () {

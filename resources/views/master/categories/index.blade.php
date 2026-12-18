@@ -17,7 +17,7 @@
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th width="5%">No</th>
@@ -29,31 +29,34 @@
                 <tbody>
                     @forelse($categories as $index => $category)
                     <tr>
-                        <td class="text-muted">{{ $categories->firstItem() + $index }}</td>
-                        <td class="fw-semibold" style="color: #1E293B;">{{ $category->name }}</td>
-                        <td>
+                        <td class="text-muted" data-label="No">{{ $categories->firstItem() + $index }}</td>
+                        <td class="fw-semibold text-dark" data-label="Nama Kategori">{{ $category->name }}</td>
+                        <td data-label="Status">
                             @if($category->is_active)
                                 <span class="badge bg-success bg-opacity-10 text-success">Aktif</span>
                             @else
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Nonaktif</span>
                             @endif
                         </td>
-                        <td class="text-end">
-                            <a href="{{ route('master.categories.edit', $category->id) }}" class="btn btn-sm btn-light border" title="Edit">
-                                <i class="ph ph-pencil-simple text-primary"></i>
-                            </a>
-                            <form action="{{ route('master.categories.destroy', $category->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus kategori ini?" data-sb-item="{{ $category->name }}">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
-                                    <i class="ph ph-trash text-danger"></i>
-                                </button>
-                            </form>
+                        <td class="text-end" data-label="Aksi">
+                            <div class="sb-row-actions">
+                                <a href="{{ route('master.categories.edit', $category->id) }}" class="btn btn-sm btn-light border" title="Edit">
+                                    <i class="ph ph-pencil-simple text-primary"></i>
+                                </a>
+                                <div class="sb-btn-divider" aria-hidden="true"></div>
+                                <form action="{{ route('master.categories.destroy', $category->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus kategori ini?" data-sb-item="{{ $category->name }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
+                                        <i class="ph ph-trash text-danger"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="4" class="text-center py-5 text-muted">
+                        <td colspan="4" class="text-center py-5 text-muted sb-empty-cell">
                             <i class="ph ph-folder-open fs-1 d-block mb-2 text-secondary opacity-50"></i>
                             Belum ada data kategori.
                         </td>

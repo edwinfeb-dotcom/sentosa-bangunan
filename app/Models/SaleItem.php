@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SaleItem extends Model
 {
-    protected $fillable = ['sale_id', 'product_id', 'qty', 'unit_label', 'price_snapshot', 'subtotal'];
+    protected $fillable = ['sale_id', 'product_id', 'manual_name', 'qty', 'unit_label', 'price_snapshot', 'subtotal'];
 
     public function product()
     {

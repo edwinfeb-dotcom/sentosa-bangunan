@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Portal Staff &amp; Owner — Sentosa Bangunan</title>
+    <title>Portal Staff &amp; Owner | Sentosa Bangunan</title>
     <link rel="icon" type="image/png" sizes="64x64" href="{{ asset('images/favicon.png') }}?v=2">
     <link rel="shortcut icon" href="{{ asset('favicon.ico') }}?v=2">
+    @include('partials.theme-init')
     @vite(['resources/sass/app.scss', 'resources/js/app.js'])
 </head>
 <body>
@@ -14,7 +15,7 @@
         <aside class="auth-showcase d-none d-lg-flex">
             <div class="position-relative" style="z-index: 2;">
                 <div class="d-flex align-items-center gap-3 mb-5">
-                    <div class="bg-white rounded-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 72px; height: 46px; padding: 4px 6px;">
+                    <div class="bg-white sb-logo-box rounded-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 72px; height: 46px; padding: 4px 6px;">
                         <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                     <div>
@@ -69,7 +70,7 @@
         <main class="auth-form-pane">
             <div class="auth-form-card">
                 <div class="d-flex d-lg-none align-items-center gap-2 mb-4 pb-3 border-bottom">
-                    <div class="bg-white border rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 60px; height: 40px; padding: 3px 5px;">
+                    <div class="bg-white sb-logo-box border rounded-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 60px; height: 40px; padding: 3px 5px;">
                         <img src="{{ asset('images/logo.png?v=2') }}" alt="Logo Sentosa" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                     <div>
@@ -78,12 +79,13 @@
                     </div>
                 </div>
 
-                <div class="mb-4">
-                    <span class="badge bg-light text-dark border mb-2 d-none d-lg-inline-block">
-                        <i class="ph ph-lock-key me-1 text-accent"></i> PORTAL INTERNAL TOKO
-                    </span>
-                    <h3 class="fw-bold text-dark mb-1" style="letter-spacing: -0.025em;">Masuk ke Sistem</h3>
-                    <p class="text-muted small mb-0">Masuk khusus Owner, Kepala Toko, Super Admin, Kasir &amp; Staff toko.</p>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-4">
+                    <div>
+                        <div class="text-uppercase fw-bold small text-accent mb-1" style="letter-spacing: 0.08em;">Portal Internal Toko</div>
+                        <h3 class="fw-bold text-dark mb-1" style="letter-spacing: -0.025em;">Masuk ke Sistem</h3>
+                        <p class="text-muted small mb-0">Masuk khusus Owner, Kepala Toko, Super Admin, Kasir &amp; Staff toko.</p>
+                    </div>
+                    @include('partials.theme-toggle')
                 </div>
 
                 <form method="POST" action="{{ route('login') }}">

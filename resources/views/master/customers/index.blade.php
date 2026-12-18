@@ -18,6 +18,8 @@
     </div>
 </div>
 
+@include('partials.customer-project-tabs')
+
 <!-- Ringkasan Deposit & Bon Beredar -->
 <div class="row g-3 mb-4">
     <div class="col-6">
@@ -47,8 +49,10 @@
                 <select name="type" class="form-select">
                     <option value="">Semua Tipe</option>
                     <option value="reguler" {{ request('type') == 'reguler' ? 'selected' : '' }}>Reguler</option>
+                    <option value="tukang" {{ request('type') == 'tukang' ? 'selected' : '' }}>Tukang</option>
                     <option value="toko" {{ request('type') == 'toko' ? 'selected' : '' }}>Toko</option>
                     <option value="kontraktor" {{ request('type') == 'kontraktor' ? 'selected' : '' }}>Kontraktor</option>
+                    <option value="korporate" {{ request('type') == 'korporate' ? 'selected' : '' }}>Korporate</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
@@ -68,7 +72,7 @@
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th>Nama Pelanggan</th>
@@ -82,38 +86,42 @@
                 <tbody>
                     @forelse($customers as $customer)
                     <tr>
-                        <td>
+                        <td data-label="Nama">
                             <div class="fw-semibold text-dark">{{ $customer->name }}</div>
                             <small class="text-muted">{{ $customer->phone ?? '-' }}</small>
                         </td>
-                        <td>
+                        <td data-label="Tipe">
                             @if($customer->type == 'kontraktor')
                                 <span class="badge bg-primary bg-opacity-10 text-primary">Kontraktor</span>
+                            @elseif($customer->type == 'korporate')
+                                <span class="badge bg-dark text-white">Korporate</span>
+                            @elseif($customer->type == 'tukang')
+                                <span class="badge bg-warning bg-opacity-10 text-warning">Tukang</span>
                             @elseif($customer->type == 'toko')
                                 <span class="badge bg-info bg-opacity-10 text-info">Toko</span>
                             @else
                                 <span class="badge bg-secondary bg-opacity-10 text-secondary">Reguler</span>
                             @endif
                         </td>
-                        <td>
-                            <span class="badge bg-warning bg-opacity-25 text-dark">
+                        <td data-label="Bintang Gold">
+                            <span class="badge bg-warning bg-opacity-25 text-dark tabular-nums">
                                 <i class="ph-fill ph-star text-warning"></i> {{ $customer->points }}
                             </span>
                         </td>
-                        <td>
+                        <td data-label="Deposit & Bon">
                             <div class="fw-semibold text-success tabular-nums">Deposit: Rp {{ number_format($customer->deposit_balance, 0, ',', '.') }}</div>
                             @if((float) $customer->debt_balance > 0)
                                 <small class="text-danger fw-semibold tabular-nums">Bon: Rp {{ number_format($customer->debt_balance, 0, ',', '.') }}</small>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Status">
                             @if($customer->is_active)
                                 <span class="badge bg-success bg-opacity-10 text-success">Aktif</span>
                             @else
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Nonaktif</span>
                             @endif
                         </td>
-                        <td class="text-end">
+                        <td class="text-end" data-label="Aksi">
                             @if($customer->phone)
                                 @php
                                     $waNum = preg_replace('/[^0-9]/', '', $customer->phone);
@@ -148,7 +156,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="6" class="text-center py-5 text-muted sb-empty-cell">
                             <i class="ph ph-users fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada data pelanggan.
                         </td>

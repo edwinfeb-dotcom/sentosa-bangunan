@@ -40,7 +40,7 @@
             <div class="card-header"><i class="ph ph-truck text-accent me-2"></i>Tugas Pengiriman Aktif Anda</div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table sb-responsive-table">
                         <thead>
                             <tr>
                                 <th>Tujuan</th>
@@ -52,29 +52,31 @@
                         <tbody>
                             @forelse($activeJobs as $job)
                                 <tr>
-                                    <td>
+                                    <td data-label="Tujuan">
                                         <div class="fw-bold text-dark">{{ $job->destination }}</div>
                                         @if($job->notes)<small class="text-muted">{{ $job->notes }}</small>@endif
                                     </td>
-                                    <td><span class="badge bg-dark">{{ $job->vehicle->plate_number ?? '-' }}</span></td>
-                                    <td class="small">{{ $job->departure_date->format('d/m/Y H:i') }}</td>
-                                    <td class="text-end">
-                                        <a href="{{ route('fleet.jobs.waybill', $job->id) }}" class="btn btn-sm btn-light border me-1">
-                                            <i class="ph ph-printer"></i> Surat Jalan
-                                        </a>
-                                        <form action="{{ route('fleet.jobs.complete', $job->id) }}" method="POST" class="d-inline"
-                                              data-sb-confirm="Tandai perjalanan ini sudah selesai?"
-                                              data-sb-variant="warning"
-                                              data-sb-badge="SELESAI ANTAR"
-                                              data-sb-title="Konfirmasi Selesai Pengiriman"
-                                              data-sb-btn="Ya, Tandai Selesai">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-success">Selesai</button>
-                                        </form>
+                                    <td data-label="Armada"><span class="badge bg-dark">{{ $job->vehicle->plate_number ?? '-' }}</span></td>
+                                    <td class="small" data-label="Berangkat">{{ $job->departure_date->format('d/m/Y H:i') }}</td>
+                                    <td class="text-end" data-label="Aksi">
+                                        <div class="sb-row-actions">
+                                            <a href="{{ route('fleet.jobs.waybill', $job->id) }}" class="btn btn-sm btn-light border">
+                                                <i class="ph ph-printer"></i> Surat Jalan
+                                            </a>
+                                            <form action="{{ route('fleet.jobs.complete', $job->id) }}" method="POST" class="d-inline"
+                                                  data-sb-confirm="Tandai perjalanan ini sudah selesai?"
+                                                  data-sb-variant="warning"
+                                                  data-sb-badge="SELESAI ANTAR"
+                                                  data-sb-title="Konfirmasi Selesai Pengiriman"
+                                                  data-sb-btn="Ya, Tandai Selesai">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-success">Selesai</button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="4" class="text-center py-4 text-muted">Tidak ada tugas pengiriman aktif saat ini.</td></tr>
+                                <tr><td colspan="4" class="text-center py-4 text-muted sb-empty-cell">Tidak ada tugas pengiriman aktif saat ini.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

@@ -9,7 +9,7 @@
             <a href="{{ route('master.products.index') }}" class="btn btn-light border btn-sm me-3">
                 <i class="ph ph-arrow-left"></i>
             </a>
-            <h4 class="fw-bold mb-0" style="color: #1E293B;">
+            <h4 class="fw-bold mb-0 text-dark">
                 {{ isset($product) ? 'Edit Produk' : 'Tambah Produk Baru' }}
             </h4>
         </div>
@@ -52,7 +52,12 @@
 
                         <div class="col-md-4 mb-4">
                             <label for="unit" class="form-label fw-medium">Satuan</label>
-                            <input type="text" class="form-control @error('unit') is-invalid @enderror" id="unit" name="unit" value="{{ old('unit', $product->unit ?? 'Pcs') }}" required>
+                            <input type="text" class="form-control @error('unit') is-invalid @enderror" id="unit" name="unit" list="sbUnitOptions" value="{{ old('unit', $product->unit ?? 'Pcs') }}" required>
+                            <datalist id="sbUnitOptions">
+                                @foreach($units ?? [] as $uName)
+                                    <option value="{{ $uName }}">
+                                @endforeach
+                            </datalist>
                             @error('unit') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
                     </div>
@@ -64,7 +69,7 @@
                             @error('image') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             <div class="mt-2 {{ (isset($product) && $product->image) ? '' : 'd-none' }}" id="productImagePreviewWrap">
                                 <img src="{{ (isset($product) && $product->image) ? asset('storage/' . $product->image) : '' }}"
-                                     alt="Preview Produk" id="productImagePreviewImg" class="rounded border shadow-sm" style="height: 68px; width: 68px; object-fit: cover;">
+                                     alt="Preview Produk" id="productImagePreviewImg" width="68" height="68" class="rounded border shadow-sm" style="height: 68px; width: 68px; object-fit: cover;">
                             </div>
                         </div>
 

@@ -22,6 +22,48 @@
     </div>
 </div>
 
+@include('partials.hr-payroll-tabs')
+
+<!-- Ringkasan Gaji & Potongan -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Gaji Pokok</div>
+                <div class="stat-value text-dark fs-5 tabular-nums">Rp {{ number_format($summaryBasic ?? 0, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-dark"><i class="ph ph-money" aria-hidden="true"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Bonus &amp; Lembur</div>
+                <div class="stat-value text-success fs-5 tabular-nums">+ Rp {{ number_format($summaryAllowance ?? 0, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-success"><i class="ph ph-trend-up" aria-hidden="true"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Potongan (Alpha &amp; Bon)</div>
+                <div class="stat-value text-danger fs-5 tabular-nums">- Rp {{ number_format($summaryDeduction ?? 0, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-danger"><i class="ph ph-minus-circle" aria-hidden="true"></i></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Gaji Bersih</div>
+                <div class="stat-value text-accent fs-5 tabular-nums">Rp {{ number_format($summaryNet ?? 0, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-accent"><i class="ph ph-wallet" aria-hidden="true"></i></div>
+        </div>
+    </div>
+</div>
+
 <!-- Panel Pengaturan Gaji Full Bulanan oleh Owner -->
 <div class="collapse mb-4" id="salaryConfigPanel">
     <div class="card">
@@ -78,7 +120,7 @@
         <div class="card">
             <div class="card-body p-4">
                 <div class="stat-icon bg-primary bg-opacity-10 text-primary mb-3">
-                    <i class="ph ph-magic-wand"></i>
+                    <i class="ph ph-calculator"></i>
                 </div>
                 <h6 class="fw-bold mb-3">Generate Gaji Bulanan</h6>
                 <form action="{{ route('hr.payroll.generate') }}" method="POST">
@@ -177,7 +219,7 @@
                                     @endif
                                 </td>
                                 <td class="text-end">
-                                    <div class="d-inline-flex gap-1">
+                                    <div class="sb-row-actions">
                                         @if($payroll->status === 'draft')
                                             <button type="button" class="btn btn-sm btn-light border text-success" data-bs-toggle="modal" data-bs-target="#bonusModal{{ $payroll->id }}" title="Tambah Bonus Manual">
                                                 <i class="ph ph-plus-circle"></i> Bonus

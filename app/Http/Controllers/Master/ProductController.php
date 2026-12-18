@@ -56,7 +56,8 @@ class ProductController extends Controller
     public function create()
     {
         $categories = Category::where('is_active', true)->orderBy('name')->get();
-        return view('master.products.form', compact('categories'));
+        $units = \App\Models\Unit::where('is_active', true)->orderBy('name')->pluck('name');
+        return view('master.products.form', compact('categories', 'units'));
     }
 
     public function store(Request $request)
@@ -121,7 +122,8 @@ class ProductController extends Controller
     public function edit(Product $product)
     {
         $categories = Category::where('is_active', true)->orderBy('name')->get();
-        return view('master.products.form', compact('product', 'categories'));
+        $units = \App\Models\Unit::where('is_active', true)->orderBy('name')->pluck('name');
+        return view('master.products.form', compact('product', 'categories', 'units'));
     }
 
     public function update(Request $request, Product $product)
@@ -252,7 +254,7 @@ class ProductController extends Controller
 
     public function barcodeIndex()
     {
-        $products = Product::select(['id', 'name', 'barcode', 'selling_price'])
+        $products = Product::select(['id', 'name', 'barcode', 'selling_price', 'margin_code'])
             ->where('is_active', true)
             ->orderBy('name')
             ->get();

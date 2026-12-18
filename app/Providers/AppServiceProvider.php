@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
 use App\Models\PublicOrder;
 use App\Models\StoreSetting;
 use Carbon\Carbon;
@@ -42,6 +43,19 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             }
             $view->with('storeSetting', $storeSetting);
+        });
+
+        View::composer('layouts.public', function ($view) {
+            try {
+                $publicNavCategories = Category::where('is_active', true)
+                    ->withCount(['products' => fn ($q) => $q->where('is_active', true)])
+                    ->orderByDesc('products_count')
+                    ->orderBy('name')
+                    ->get();
+            } catch (\Throwable $e) {
+                $publicNavCategories = collect();
+            }
+            $view->with('publicNavCategories', $publicNavCategories);
         });
     }
 }

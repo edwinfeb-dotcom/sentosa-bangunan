@@ -24,6 +24,8 @@
     </form>
 </div>
 
+@include('partials.control-hub-tabs')
+
 <!-- 4 Kartu Ringkasan Strategi Bulan Aktif -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3">
@@ -92,7 +94,7 @@
                 <i class="ph ph-compass text-accent me-1"></i>
                 Fokus Strategi {{ $mName }} {{ $strategyMetrics['year'] }}
                 @if($currentTarget->focusCategory)
-                    — <span class="badge bg-dark text-white ms-1">Kategori Fokus: {{ $currentTarget->focusCategory->name }}</span>
+                    <span class="badge bg-dark text-white ms-1">Kategori Fokus: {{ $currentTarget->focusCategory->name }}</span>
                 @endif
             </div>
             @if($currentTarget->strategy_plan)
@@ -281,6 +283,100 @@
                                 </tr>
                             @empty
                                 <tr><td colspan="6" class="text-center py-5 text-muted">Belum ada target penjualan diatur.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tutup Buku Harian & Bulanan (Period Lock) -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="ph ph-lock-key text-danger me-2"></i>Tutup Buku Periode (Kunci POS &amp; Laporan Harian)</span>
+        <span class="badge bg-danger bg-opacity-10 text-danger">Proteksi Tutup Buku</span>
+    </div>
+    <div class="card-body p-4">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <form action="{{ route('setting.period-locks.store') }}" method="POST" x-data="{ lockType: 'daily' }" class="row g-2">
+                    @csrf
+                    <div class="col-12">
+                        <label class="form-label">Jenis Kunci</label>
+                        <select name="lock_type" class="form-select" x-model="lockType">
+                            <option value="daily">Tutup Buku Tanggal Harian</option>
+                            <option value="monthly">Tutup Buku Bulanan</option>
+                        </select>
+                    </div>
+                    <div class="col-12" x-show="lockType === 'daily'">
+                        <label class="form-label">Tanggal</label>
+                        <input type="date" name="lock_date" class="form-control" value="{{ date('Y-m-d') }}">
+                    </div>
+                    <div class="col-7" x-show="lockType === 'monthly'">
+                        <label class="form-label">Bulan</label>
+                        <select name="month" class="form-select">
+                            @foreach($bulanList as $num => $nama)
+                                <option value="{{ $num }}" {{ $strategyMetrics['month'] === $num ? 'selected' : '' }}>{{ $nama }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-5" x-show="lockType === 'monthly'">
+                        <label class="form-label">Tahun</label>
+                        <input type="number" name="year" class="form-control" value="{{ $strategyMetrics['year'] }}">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Alasan Tutup Buku</label>
+                        <input type="text" name="reason" class="form-control" placeholder="Contoh: Audit akhir bulan selesai">
+                    </div>
+                    <div class="col-12 pt-1">
+                        <button type="submit" class="btn btn-danger w-100">
+                            <i class="ph ph-lock"></i> Kunci Periode Sekarang
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <div class="col-lg-7">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>Periode</th>
+                                <th>Alasan</th>
+                                <th>Status</th>
+                                <th class="text-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse(($periodLocks ?? collect()) as $lock)
+                                <tr>
+                                    <td class="fw-semibold text-dark tabular-nums">
+                                        @if($lock->lock_type === 'daily')
+                                            {{ optional($lock->lock_date)->format('d/m/Y') ?? '-' }}
+                                        @else
+                                            {{ $bulanList[$lock->month] ?? $lock->month }} {{ $lock->year }}
+                                        @endif
+                                    </td>
+                                    <td class="small text-muted">{{ $lock->reason ?: '-' }}</td>
+                                    <td>
+                                        @if($lock->is_locked)
+                                            <span class="badge bg-danger bg-opacity-10 text-danger">Terkunci</span>
+                                        @else
+                                            <span class="badge bg-success bg-opacity-10 text-success">Terbuka</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end">
+                                        <form action="{{ route('setting.period-locks.toggle', $lock->id) }}" method="POST" class="d-inline">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-light border">
+                                                {{ $lock->is_locked ? 'Buka Kunci' : 'Kunci Lagi' }}
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="text-center py-4 text-muted">Belum ada periode yang dikunci.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

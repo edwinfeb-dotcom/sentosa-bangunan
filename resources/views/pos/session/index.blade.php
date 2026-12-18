@@ -17,6 +17,7 @@
 
                 <form action="{{ route('pos.session.open') }}" method="POST" id="open-pos-session-form"
                       x-data="{ balance: {{ (int) old('opening_balance', 0) }}, fullscreen: true }"
+                      @sb-denom-change="if ($event.detail.target === 'balance') balance = $event.detail.total"
                       @submit="if (fullscreen) { sessionStorage.setItem('sb_pos_wants_browser_fs', '1'); } else { sessionStorage.removeItem('sb_pos_wants_browser_fs'); }">
                     @csrf
                     <div class="mb-3 text-start">
@@ -32,11 +33,12 @@
                             <button type="button" class="btn btn-sm btn-light border" @click="balance = 300000">300rb</button>
                             <button type="button" class="btn btn-sm btn-light border" @click="balance = 500000">500rb</button>
                         </div>
+                        @include('partials.cash-denomination-calculator', ['targetVar' => 'balance', 'uid' => 'open_session_denom'])
                     </div>
 
                     <input type="hidden" name="fullscreen_mode" value="0">
-                    <label for="fullscreen_mode" class="d-flex align-items-start gap-3 text-start p-3 rounded-3 border mb-4 cursor-pointer"
-                           :class="fullscreen ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'"
+                    <label for="fullscreen_mode" class="sb-choice-card d-flex align-items-start gap-3 text-start p-3 mb-4 cursor-pointer"
+                           :class="fullscreen ? 'is-active' : ''"
                            style="cursor: pointer;">
                         <div class="form-check form-switch m-0 pt-1">
                             <input class="form-check-input" type="checkbox" role="switch" id="fullscreen_mode" name="fullscreen_mode" value="1" x-model="fullscreen" checked>

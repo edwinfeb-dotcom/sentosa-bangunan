@@ -53,7 +53,7 @@ class CustomerController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'type' => 'required|in:reguler,toko,kontraktor',
+            'type' => 'required|in:reguler,tukang,toko,kontraktor,korporate',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string',
         ]);
@@ -120,7 +120,7 @@ class CustomerController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'type' => 'required|in:reguler,toko,kontraktor',
+            'type' => 'required|in:reguler,tukang,toko,kontraktor,korporate',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string',
         ]);

@@ -97,6 +97,10 @@
                         <label class="form-label">Tanggal Pengambilan</label>
                         <input type="date" name="used_date" class="form-control" value="{{ date('Y-m-d') }}" required>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Sub Kegiatan (Opsional)</label>
+                        <input type="text" name="sub_activity" class="form-control" placeholder="UMUM / PONDASI / ATAP / FINISHING" value="UMUM">
+                    </div>
                     <div class="mb-4">
                         <label class="form-label">Catatan (Opsional)</label>
                         <input type="text" name="notes" class="form-control" placeholder="Contoh: Tahap cor lantai 1">
@@ -150,6 +154,25 @@
 
     <!-- Tabel Riwayat Material -->
     <div class="col-lg-8">
+        @if(($subActivitySummary ?? collect())->isNotEmpty())
+        <div class="card mb-4">
+            <div class="card-header"><i class="ph ph-layers text-accent me-2"></i>Ringkasan Realisasi Per Sub-Kegiatan</div>
+            <div class="card-body p-3">
+                <div class="row g-2">
+                    @foreach($subActivitySummary as $subRow)
+                    <div class="col-6 col-md-4">
+                        <div class="border rounded-3 p-2 px-3" style="background-color: var(--sb-sidebar-bg);">
+                            <div class="small fw-bold text-dark text-truncate">{{ $subRow['sub_activity'] }}</div>
+                            <div class="fw-bold text-accent tabular-nums">Rp {{ number_format($subRow['total_subtotal'], 0, ',', '.') }}</div>
+                            <small class="text-muted">{{ $subRow['items_count'] }} catatan item</small>
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+        @endif
+
         <div class="card">
             <div class="card-header">Riwayat Realisasi &amp; Retur Material</div>
             <div class="card-body p-0">
@@ -172,6 +195,7 @@
                                     <td>
                                         <div class="fw-semibold text-dark">
                                             {{ $mat->product->name ?? '-' }}
+                                            <span class="badge bg-secondary bg-opacity-10 text-dark ms-1">{{ $mat->sub_activity ?: 'UMUM' }}</span>
                                             @if($mat->qty < 0)
                                                 <span class="badge bg-success bg-opacity-10 text-success ms-1">Retur</span>
                                             @endif
@@ -246,6 +270,85 @@
                                 <td class="small">{{ $pay->notes ?? 'Pembayaran Proyek' }}</td>
                                 <td class="small">{{ $pay->wallet->name ?? '-' }}</td>
                                 <td class="text-end fw-bold text-success tabular-nums">Rp {{ number_format($pay->amount, 0, ',', '.') }}</td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @endif
+            </div>
+        </div>
+        @endif
+
+        @if(auth()->user()->isOwnerOrHead())
+        <div class="card mt-4 d-print-none" id="kasbon-tukang">
+            <div class="card-header"><i class="ph ph-hand-coins text-accent me-2"></i>Kasbon &amp; Pinjaman Tukang Proyek</div>
+            <div class="card-body p-4">
+                <form action="{{ route('project.projects.loans.store', $project->id) }}" method="POST" class="row g-2 align-items-end mb-3">
+                    @csrf
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small">Nama Tukang / Mandor</label>
+                        <input type="text" name="worker_name" class="form-control form-control-sm" placeholder="Contoh: Pak Slamet" required>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small">Nominal (Rp)</label>
+                        <input type="number" name="amount" class="form-control form-control-sm tabular-nums" min="1" required>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small">Tanggal</label>
+                        <input type="date" name="loan_date" class="form-control form-control-sm" value="{{ date('Y-m-d') }}" required>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small">Sumber Kas</label>
+                        <select name="wallet_id" class="form-select form-select-sm">
+                            @foreach($wallets ?? [] as $w)
+                                <option value="{{ $w->id }}">{{ $w->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm w-100"><i class="ph ph-plus"></i> Catat Kasbon</button>
+                    </div>
+                </form>
+
+                @if($project->loans->isNotEmpty())
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 sb-responsive-table">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Tukang</th>
+                                <th class="text-end">Kasbon</th>
+                                <th class="text-end">Sisa</th>
+                                <th>Status</th>
+                                <th class="text-end">Pelunasan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($project->loans as $loan)
+                            @php $loanRem = max(0, (float) $loan->amount - (float) $loan->paid_amount); @endphp
+                            <tr>
+                                <td class="small tabular-nums" data-label="Tanggal">{{ $loan->loan_date->format('d/m/Y') }}</td>
+                                <td class="small fw-semibold" data-label="Tukang">{{ $loan->worker_name }}</td>
+                                <td class="text-end small tabular-nums" data-label="Kasbon">Rp {{ number_format($loan->amount, 0, ',', '.') }}</td>
+                                <td class="text-end small fw-bold {{ $loanRem > 0 ? 'text-danger' : 'text-success' }} tabular-nums" data-label="Sisa">Rp {{ number_format($loanRem, 0, ',', '.') }}</td>
+                                <td data-label="Status">
+                                    <span class="badge {{ $loan->status === 'paid' ? 'bg-success bg-opacity-10 text-success' : 'bg-warning bg-opacity-10 text-warning' }}">
+                                        {{ $loan->status === 'paid' ? 'Lunas' : ($loan->status === 'partial' ? 'Sebagian' : 'Belum Lunas') }}
+                                    </span>
+                                </td>
+                                <td class="text-end" data-label="Pelunasan">
+                                    @if($loanRem > 0)
+                                        <form action="{{ route('project.projects.loans.pay', $loan->id) }}" method="POST" class="d-inline-flex gap-1 align-items-center">
+                                            @csrf
+                                            <input type="hidden" name="payment_date" value="{{ date('Y-m-d') }}">
+                                            <input type="number" name="amount" class="form-control form-control-sm tabular-nums" style="width: 105px;" min="1" max="{{ $loanRem }}" value="{{ $loanRem }}" required>
+                                            <button type="submit" class="btn btn-success btn-sm">Bayar</button>
+                                        </form>
+                                    @else
+                                        <span class="small text-muted">-</span>
+                                    @endif
+                                </td>
                             </tr>
                             @endforeach
                         </tbody>

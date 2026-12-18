@@ -18,6 +18,11 @@ class Asset extends Model
         'residual_value' => 'decimal:2',
     ];
 
+    public function checklists()
+    {
+        return $this->hasMany(AssetChecklist::class)->latest('check_date');
+    }
+
     /**
      * Straight-line annual depreciation.
      */

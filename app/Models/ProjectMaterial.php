@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProjectMaterial extends Model
 {
-    protected $fillable = ['project_id', 'product_id', 'user_id', 'qty', 'unit_price', 'subtotal', 'used_date', 'notes'];
+    protected $fillable = ['project_id', 'product_id', 'user_id', 'sub_activity', 'qty', 'unit_price', 'subtotal', 'used_date', 'notes'];
 
     protected $casts = [
         'used_date' => 'date',

@@ -28,6 +28,8 @@ class StoreSettingController extends Controller
             'store_name' => 'required|string|max:120',
             'store_address' => 'required|string|max:500',
             'store_phone' => 'nullable|string|max:50',
+            'catalog_wa_number' => 'nullable|string|max:50',
+            'catalog_wa_greeting' => 'nullable|string|max:255',
             'bank_transfer_note' => 'nullable|string|max:255',
             'qris_label' => 'nullable|string|max:120',
             'qris_wallet_id' => 'nullable|exists:wallets,id',
@@ -49,12 +51,21 @@ class StoreSettingController extends Controller
             $qrisImagePath = $request->file('qris_image')->store('qris', 'public');
         }
 
+        $catalogWaEnabled = $request->has('catalog_wa_form_present')
+            ? $request->boolean('catalog_wa_enabled')
+            : ($request->has('catalog_wa_enabled')
+                ? $request->boolean('catalog_wa_enabled')
+                : ($setting->catalog_wa_enabled ?? true));
+
         $setting->update([
             'store_name' => $request->store_name,
             'store_address' => $request->store_address,
             'store_phone' => $request->store_phone,
             'bank_transfer_note' => $request->bank_transfer_note,
             'show_customer_accounts' => $request->has('show_customer_accounts'),
+            'catalog_wa_enabled' => $catalogWaEnabled,
+            'catalog_wa_number' => $request->filled('catalog_wa_number') ? trim((string) $request->catalog_wa_number) : null,
+            'catalog_wa_greeting' => $request->filled('catalog_wa_greeting') ? trim((string) $request->catalog_wa_greeting) : null,
             'qris_image' => $qrisImagePath,
             'qris_label' => $request->qris_label,
             'qris_wallet_id' => $request->filled('qris_wallet_id') ? (int) $request->qris_wallet_id : null,

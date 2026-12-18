@@ -13,6 +13,8 @@
     </button>
 </div>
 
+@include('partials.control-hub-tabs')
+
 <div class="card mb-4 d-print-none">
     <div class="card-body p-3">
         <form action="{{ route('finance.cash-flow.index') }}" method="GET" class="row g-2 align-items-end">
@@ -42,23 +44,32 @@
 
 <div class="row g-3 mb-4">
     <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #10B981;">
-            <div class="stat-label text-success">Total Arus Masuk</div>
-            <div class="stat-value">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #EF4444;">
-            <div class="stat-label text-danger">Total Arus Keluar</div>
-            <div class="stat-value">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #1E3A8A;">
-            <div class="stat-label text-primary">Arus Kas Bersih (Surplus/Defisit)</div>
-            <div class="stat-value {{ $netCashFlow >= 0 ? 'text-primary' : 'text-danger' }}">
-                Rp {{ number_format($netCashFlow, 0, ',', '.') }}
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Arus Masuk</div>
+                <div class="stat-value text-success tabular-nums">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
             </div>
+            <div class="stat-icon text-success"><i class="ph ph-arrow-down-left" aria-hidden="true"></i></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Arus Keluar</div>
+                <div class="stat-value text-danger tabular-nums">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-danger"><i class="ph ph-arrow-up-right" aria-hidden="true"></i></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Arus Kas Bersih (Surplus/Defisit)</div>
+                <div class="stat-value tabular-nums {{ $netCashFlow >= 0 ? 'text-accent' : 'text-danger' }}">
+                    Rp {{ number_format($netCashFlow, 0, ',', '.') }}
+                </div>
+            </div>
+            <div class="stat-icon {{ $netCashFlow >= 0 ? 'text-accent' : 'text-danger' }}"><i class="ph ph-scales" aria-hidden="true"></i></div>
         </div>
     </div>
 </div>

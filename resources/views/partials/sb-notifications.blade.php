@@ -13,11 +13,12 @@
 
     .sb-toast-card {
         pointer-events: auto;
-        background: #ffffff;
-        border: 1px solid #e4e4e7;
+        background: var(--sb-surface);
+        color: var(--sb-ink);
+        border: 1px solid var(--sb-border-strong);
         border-left-width: 4px;
         border-radius: 12px;
-        box-shadow: 0 14px 32px rgba(24, 24, 27, 0.14);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
         padding: 0.85rem 0.95rem;
         display: flex;
         align-items: flex-start;
@@ -46,6 +47,10 @@
     .sb-toast-error .sb-toast-icon { background: #fee2e2; color: #b91c1c; }
     .sb-toast-warning .sb-toast-icon { background: #fef3c7; color: #b45309; }
     .sb-toast-info .sb-toast-icon { background: #dbeafe; color: #1d4ed8; }
+    html[data-theme="dark"] .sb-toast-success .sb-toast-icon { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    html[data-theme="dark"] .sb-toast-error .sb-toast-icon { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    html[data-theme="dark"] .sb-toast-warning .sb-toast-icon { background: rgba(234, 179, 8, 0.2); color: #fde047; }
+    html[data-theme="dark"] .sb-toast-info .sb-toast-icon { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
 
     .sb-toast-progress {
         position: absolute;
@@ -159,6 +164,105 @@
                     </svg>
                     <span id="sbConfirmProceedText">Ya, Hapus</span>
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Peringatan Form Belum Selesai (Tinggalkan vs Simpan Draft) -->
+<style>
+    #sbUnsavedModal .sb-unsaved-card {
+        border-radius: 18px;
+        background-color: var(--sb-surface);
+        color: var(--sb-ink);
+        border: 1px solid var(--sb-border);
+    }
+    #sbUnsavedModal .sb-unsaved-icon {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background-color: #ffedd5;
+        color: #c2410c;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 0.85rem;
+    }
+    html[data-theme="dark"] #sbUnsavedModal .sb-unsaved-icon {
+        background-color: rgba(249, 115, 22, 0.18);
+        color: #fdba74;
+    }
+    #sbUnsavedModal .sb-unsaved-eyebrow {
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #c2410c;
+        text-transform: uppercase;
+        margin-bottom: 0.45rem;
+    }
+    html[data-theme="dark"] #sbUnsavedModal .sb-unsaved-eyebrow {
+        color: #fdba74;
+    }
+    #sbUnsavedModal .sb-unsaved-btn-leave {
+        background-color: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-weight: 700;
+        border-radius: 10px;
+        min-height: 44px;
+    }
+    #sbUnsavedModal .sb-unsaved-btn-leave:hover {
+        background-color: #fee2e2;
+        color: #991b1b;
+    }
+    html[data-theme="dark"] #sbUnsavedModal .sb-unsaved-btn-leave {
+        background-color: rgba(220, 38, 38, 0.18);
+        border-color: rgba(248, 113, 113, 0.45);
+        color: #fca5a5;
+    }
+    #sbUnsavedModal .sb-unsaved-btn-save {
+        background-color: #c2410c;
+        border: 1px solid #c2410c;
+        color: #ffffff;
+        font-weight: 700;
+        border-radius: 10px;
+        min-height: 44px;
+    }
+    #sbUnsavedModal .sb-unsaved-btn-save:hover {
+        background-color: #9a3412;
+        border-color: #9a3412;
+        color: #ffffff;
+    }
+</style>
+<div class="modal fade d-print-none" id="sbUnsavedModal" tabindex="-1" aria-labelledby="sbUnsavedTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content sb-unsaved-card shadow-lg overflow-hidden">
+            <div class="modal-body p-4 text-center position-relative">
+                <button type="button" class="btn-close btn-sm position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                <div class="sb-unsaved-icon" aria-hidden="true">
+                    <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/>
+                    </svg>
+                </div>
+                <div class="sb-unsaved-eyebrow">FORM BELUM SELESAI</div>
+                <h5 class="fw-bold text-dark mb-2" id="sbUnsavedTitle" style="line-height: 1.3;">
+                    Apakah ingin meninggalkan menu sebelum penyelesaian?
+                </h5>
+                <p class="small text-secondary mb-4" style="line-height: 1.55;">
+                    Isian pada <strong class="text-dark" id="sbUnsavedFormName">Form ini</strong> belum selesai. Simpan sebagai draft untuk melanjutkannya saat menu ini dibuka kembali.
+                </p>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <button type="button" class="btn w-100 sb-unsaved-btn-leave" id="sbUnsavedLeaveBtn">
+                            Tinggalkan form
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn w-100 sb-unsaved-btn-save" id="sbUnsavedSaveBtn">
+                            Simpan form
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -329,6 +433,111 @@
     window.alert = function (msg) {
         window.sbToast(msg, 'warning', { title: 'Pemberitahuan' });
     };
+
+    // Guard Form Belum Selesai + Simpan Draft (untuk Laporan Harian, Kasir POS, & form penting lainnya)
+    (function () {
+        let activeGuard = null;
+        let bypassUnload = false;
+
+        window.sbRegisterFormGuard = function (config) {
+            activeGuard = config || null;
+        };
+
+        window.sbClearFormGuardBypass = function () {
+            bypassUnload = true;
+        };
+
+        window.sbPromptUnsavedDraft = function (onNavigate) {
+            if (!activeGuard || typeof activeGuard.isDirty !== 'function' || !activeGuard.isDirty()) {
+                onNavigate();
+                return;
+            }
+
+            const modalEl = document.getElementById('sbUnsavedModal');
+            if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) {
+                onNavigate();
+                return;
+            }
+
+            const formNameEl = document.getElementById('sbUnsavedFormName');
+            const leaveBtn = document.getElementById('sbUnsavedLeaveBtn');
+            const saveBtn = document.getElementById('sbUnsavedSaveBtn');
+            if (formNameEl) {
+                formNameEl.textContent = activeGuard.label || 'Form ini';
+            }
+
+            const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+            const cleanup = () => {
+                leaveBtn.removeEventListener('click', onLeave);
+                saveBtn.removeEventListener('click', onSave);
+                modalEl.removeEventListener('hidden.bs.modal', cleanup);
+            };
+
+            const onLeave = () => {
+                cleanup();
+                bypassUnload = true;
+                if (typeof activeGuard.discardDraft === 'function') {
+                    activeGuard.discardDraft();
+                }
+                modal.hide();
+                onNavigate();
+            };
+
+            const onSave = () => {
+                cleanup();
+                bypassUnload = true;
+                if (typeof activeGuard.saveDraft === 'function') {
+                    activeGuard.saveDraft();
+                }
+                modal.hide();
+                onNavigate();
+            };
+
+            leaveBtn.addEventListener('click', onLeave);
+            saveBtn.addEventListener('click', onSave);
+            modalEl.addEventListener('hidden.bs.modal', cleanup);
+            modal.show();
+        };
+
+        window.sbNavigateWithDraftCheck = function (url) {
+            if (!url) return;
+            window.sbPromptUnsavedDraft(function () {
+                window.location.href = url;
+            });
+        };
+
+        document.addEventListener('click', function (e) {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (!activeGuard || typeof activeGuard.isDirty !== 'function' || !activeGuard.isDirty()) return;
+
+            const anchor = e.target.closest('a[href]');
+            if (!anchor) return;
+            if (anchor.hasAttribute('data-no-guard') || anchor.hasAttribute('download')) return;
+            if (anchor.getAttribute('target') === '_blank') return;
+            if (anchor.hasAttribute('data-bs-toggle')) return;
+
+            const rawHref = (anchor.getAttribute('href') || '').trim();
+            if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) {
+                return;
+            }
+            if (anchor.href === window.location.href) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+            const targetUrl = anchor.href;
+            window.sbPromptUnsavedDraft(function () {
+                window.location.href = targetUrl;
+            });
+        }, true);
+
+        window.addEventListener('beforeunload', function (e) {
+            if (bypassUnload) return;
+            if (activeGuard && typeof activeGuard.isDirty === 'function' && activeGuard.isDirty()) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+    })();
 
     document.addEventListener('DOMContentLoaded', function () {
         // Auto-dismiss flash toast bawaan server

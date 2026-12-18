@@ -9,7 +9,7 @@
             <a href="{{ route('master.customers.index') }}" class="btn btn-light border btn-sm me-3">
                 <i class="ph ph-arrow-left"></i>
             </a>
-            <h4 class="fw-bold mb-0" style="color: #1E293B;">
+            <h4 class="fw-bold mb-0 text-dark">
                 {{ isset($customer) ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru' }}
             </h4>
         </div>
@@ -33,8 +33,10 @@
                             <label class="form-label fw-medium">Tipe Pelanggan</label>
                             <select class="form-select @error('type') is-invalid @enderror" name="type" required>
                                 <option value="reguler" {{ old('type', $customer->type ?? '') == 'reguler' ? 'selected' : '' }}>Reguler</option>
+                                <option value="tukang" {{ old('type', $customer->type ?? '') == 'tukang' ? 'selected' : '' }}>Tukang</option>
                                 <option value="toko" {{ old('type', $customer->type ?? '') == 'toko' ? 'selected' : '' }}>Toko</option>
                                 <option value="kontraktor" {{ old('type', $customer->type ?? '') == 'kontraktor' ? 'selected' : '' }}>Kontraktor</option>
+                                <option value="korporate" {{ old('type', $customer->type ?? '') == 'korporate' ? 'selected' : '' }}>Korporate</option>
                             </select>
                             @error('type') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>

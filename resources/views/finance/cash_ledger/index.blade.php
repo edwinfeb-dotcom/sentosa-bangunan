@@ -26,6 +26,8 @@
     </div>
 </div>
 
+@include('partials.management-tabs')
+
 <!-- Filter -->
 <div class="card mb-4">
     <div class="card-body p-3">
@@ -65,21 +67,30 @@
 
 <div class="row mb-4 g-3">
     <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #10B981;">
-            <div class="stat-label text-success">Total Kas Masuk</div>
-            <div class="stat-value">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Kas Masuk</div>
+                <div class="stat-value text-success tabular-nums">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-success"><i class="ph ph-arrow-down-left" aria-hidden="true"></i></div>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #EF4444;">
-            <div class="stat-label text-danger">Total Kas Keluar</div>
-            <div class="stat-value">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Kas Keluar</div>
+                <div class="stat-value text-danger tabular-nums">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-danger"><i class="ph ph-arrow-up-right" aria-hidden="true"></i></div>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="stat-card" style="border-left: 4px solid #1E3A8A;">
-            <div class="stat-label text-primary">Selisih Periode</div>
-            <div class="stat-value">Rp {{ number_format($balance, 0, ',', '.') }}</div>
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Selisih Periode</div>
+                <div class="stat-value tabular-nums {{ $balance >= 0 ? 'text-accent' : 'text-danger' }}">Rp {{ number_format($balance, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-accent"><i class="ph ph-wallet" aria-hidden="true"></i></div>
         </div>
     </div>
 </div>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MenuRegistry;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -15,7 +16,7 @@ class User extends Authenticatable
         'name', 'email', 'password', 'role', 'customer_id', 'employee_discount',
         'employee_debt', 'daily_salary', 'monthly_salary', 'absence_deduction_per_day',
         'photo', 'birth_date', 'birth_place', 'origin', 'address', 'phone',
-        'join_date', 'resign_date', 'employee_status', 'employee_category',
+        'join_date', 'resign_date', 'employee_status', 'employee_category', 'allowed_menus',
     ];
 
     protected $hidden = [
@@ -33,6 +34,7 @@ class User extends Authenticatable
         'birth_date' => 'date',
         'join_date' => 'date',
         'resign_date' => 'date',
+        'allowed_menus' => 'array',
     ];
 
     public function customer()
@@ -79,5 +81,18 @@ class User extends Authenticatable
     public function isSuperAdmin(): bool
     {
         return $this->role === 'super_admin';
+    }
+
+    public function canAccessMenu(string $menuKey): bool
+    {
+        return MenuRegistry::userCanAccessMenu($this, $menuKey);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function resolvedAllowedMenus(): array
+    {
+        return MenuRegistry::resolvedMenusForUser($this);
     }
 }

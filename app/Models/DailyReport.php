@@ -112,4 +112,16 @@ class DailyReport extends Model
             default => ucfirst((string) $role),
         };
     }
+
+    /**
+     * Kode otorisasi edit laporan harian 6 digit yang berlaku untuk tanggal tertentu (khas kontrol Owner).
+     */
+    public static function dailyEditAuthCode(?string $date = null): string
+    {
+        $targetDate = $date ?: date('Y-m-d');
+        $hash = hash_hmac('sha256', 'sb-daily-edit:' . $targetDate, (string) config('app.key'));
+        $numeric = abs((int) hexdec(substr($hash, 0, 8)));
+
+        return str_pad((string) ($numeric % 1000000), 6, '0', STR_PAD_LEFT);
+    }
 }

@@ -58,10 +58,10 @@
                         @else
                             <div class="row g-2 text-center mb-4">
                                 @foreach(array_values($steps) as $idx => $step)
-                                    <div class="col-3">
-                                        <div class="p-2 rounded-3 border {{ $idx <= $orderIndex ? 'bg-primary bg-opacity-10 border-primary text-primary' : 'bg-light text-muted' }}">
+                                    <div class="col-6 col-sm-3">
+                                        <div class="sb-track-step {{ $idx <= $orderIndex ? 'is-active' : '' }} {{ $idx === $orderIndex ? 'is-current' : '' }}">
                                             <i class="ph {{ $step['icon'] }} fs-4 d-block mb-1"></i>
-                                            <div class="fw-bold" style="font-size: 0.72rem;">{{ $step['label'] }}</div>
+                                            <div class="fw-bold" style="font-size: 0.78rem; line-height: 1.25;">{{ $step['label'] }}</div>
                                         </div>
                                     </div>
                                 @endforeach
@@ -74,30 +74,30 @@
                                 <div class="fw-bold">{{ $order->customer_name }} ({{ $order->phone }})</div>
                             </div>
                             <div class="col-md-6">
-                                <div class="text-muted">Metode Pengiriman & Alamat</div>
+                                <div class="text-muted">Metode Pengiriman &amp; Alamat</div>
                                 <div class="fw-bold">{{ $order->shipping_method === 'antar' ? 'Antar Armada' : 'Ambil di Toko' }}</div>
                                 <div class="text-muted">{{ $order->address }}</div>
                             </div>
                         </div>
 
-                        @include('catalog.partials.payment-instructions', ['enableCopyButton' => false])
+                        @include('catalog.partials.payment-instructions', ['enableCopyButton' => true])
 
                         <h6 class="fw-bold border-bottom pb-2">Daftar Produk</h6>
                         @foreach($order->items as $item)
                             <div class="d-flex justify-content-between py-2 border-bottom small">
                                 <span>{{ $item->qty }}x {{ $item->product->name ?? 'Produk' }}</span>
-                                <span class="fw-semibold">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</span>
+                                <span class="fw-semibold tabular-nums">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</span>
                             </div>
                         @endforeach
                         @if($order->shipping_cost > 0)
                             <div class="d-flex justify-content-between py-2 border-bottom small text-muted">
                                 <span>Ongkos Kirim</span>
-                                <span>Rp {{ number_format($order->shipping_cost, 0, ',', '.') }}</span>
+                                <span class="tabular-nums">Rp {{ number_format($order->shipping_cost, 0, ',', '.') }}</span>
                             </div>
                         @endif
                         <div class="d-flex justify-content-between pt-3 fw-bold fs-6">
                             <span>Total Tagihan</span>
-                            <span class="text-primary">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
+                            <span class="text-accent tabular-nums">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
                         </div>
                     </div>
                 </div>
@@ -106,3 +106,33 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    function copyOrderCode(btn, text) {
+        const done = () => {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="ph ph-check"></i> Tersalin!';
+            setTimeout(() => { btn.innerHTML = orig; }, 2000);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done).catch(() => fallbackTrackCopy(text, done));
+        } else {
+            fallbackTrackCopy(text, done);
+        }
+    }
+
+    function fallbackTrackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        cb();
+    }
+</script>
+@endpush

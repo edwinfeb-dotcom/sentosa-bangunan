@@ -22,14 +22,20 @@ class PurchaseOrderController extends Controller
         return view('inventory.po.index', compact('purchaseOrders'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
         $products = Product::where('is_active', true)->orderBy('name')->get();
 
         $poNumber = DocumentNumber::nextDailyCode(PurchaseOrder::class, 'po_number', 'PO');
 
-        return view('inventory.po.form', compact('suppliers', 'products', 'poNumber'));
+        $prefillProduct = null;
+        $prefillQty = max(1, (int) $request->integer('qty', 0));
+        if ($request->filled('product_id')) {
+            $prefillProduct = Product::where('is_active', true)->find($request->integer('product_id'));
+        }
+
+        return view('inventory.po.form', compact('suppliers', 'products', 'poNumber', 'prefillProduct', 'prefillQty'));
     }
 
     public function store(Request $request)

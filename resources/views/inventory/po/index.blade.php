@@ -18,10 +18,12 @@
     </div>
 </div>
 
+@include('partials.inventory-tabs')
+
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th>No PO</th>
@@ -35,11 +37,11 @@
                 <tbody>
                     @forelse($purchaseOrders as $po)
                     <tr>
-                        <td class="fw-bold text-primary">{{ $po->po_number }}</td>
-                        <td>{{ \Carbon\Carbon::parse($po->order_date)->format('d/m/Y') }}</td>
-                        <td>{{ $po->supplier->name ?? '-' }}</td>
-                        <td class="fw-semibold">Rp {{ number_format($po->total_amount, 0, ',', '.') }}</td>
-                        <td>
+                        <td class="fw-bold text-accent" data-label="No PO">{{ $po->po_number }}</td>
+                        <td class="tabular-nums" data-label="Tanggal">{{ \Carbon\Carbon::parse($po->order_date)->format('d/m/Y') }}</td>
+                        <td data-label="Supplier">{{ $po->supplier->name ?? '-' }}</td>
+                        <td class="fw-semibold tabular-nums" data-label="Total Belanja">Rp {{ number_format($po->total_amount, 0, ',', '.') }}</td>
+                        <td data-label="Status">
                             @if($po->status === 'ordered')
                                 <span class="badge bg-warning bg-opacity-10 text-warning">Dipesan</span>
                             @elseif($po->status === 'partial')
@@ -52,8 +54,8 @@
                                 <span class="badge bg-secondary bg-opacity-10 text-secondary text-capitalize">{{ $po->status }}</span>
                             @endif
                         </td>
-                        <td class="text-end">
-                            <div class="d-inline-flex gap-1">
+                        <td class="text-end" data-label="Aksi">
+                            <div class="sb-row-actions">
                                 <a href="{{ route('inventory.po.print', $po->id) }}" class="btn btn-sm btn-light border" title="Cetak PO">
                                     <i class="ph ph-printer"></i>
                                 </a>
@@ -64,6 +66,7 @@
                                     <a href="{{ route('inventory.po.edit', $po->id) }}" class="btn btn-sm btn-light border" title="Edit PO">
                                         <i class="ph ph-pencil-simple text-primary"></i>
                                     </a>
+                                    <div class="sb-btn-divider" aria-hidden="true"></div>
                                     <form action="{{ route('inventory.po.cancel', $po->id) }}" method="POST" class="d-inline"
                                           data-sb-confirm="Batalkan PO ini?"
                                           data-sb-variant="danger"
@@ -94,7 +97,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="6" class="text-center py-5 text-muted sb-empty-cell">
                             <i class="ph ph-shopping-cart fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada data Purchase Order.
                         </td>

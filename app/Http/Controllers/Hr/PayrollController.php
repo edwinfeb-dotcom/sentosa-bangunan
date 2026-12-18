@@ -27,11 +27,20 @@ class PayrollController extends Controller
             $query->where('year', $request->year);
         }
 
+        $summaryQuery = clone $query;
+        $summaryBasic = (float) (clone $summaryQuery)->sum('basic_salary');
+        $summaryAllowance = (float) (clone $summaryQuery)->sum('allowance');
+        $summaryDeduction = (float) (clone $summaryQuery)->sum('deduction');
+        $summaryNet = (float) (clone $summaryQuery)->sum('net_salary');
+
         $payrolls = $query->paginate(15)->withQueryString();
         $wallets = Wallet::where('is_active', true)->get();
         $employees = User::whereNotIn('role', ['owner', 'pelanggan'])->orderBy('name')->get();
 
-        return view('hr.payroll.index', compact('payrolls', 'wallets', 'employees'));
+        return view('hr.payroll.index', compact(
+            'payrolls', 'wallets', 'employees',
+            'summaryBasic', 'summaryAllowance', 'summaryDeduction', 'summaryNet'
+        ));
     }
 
     public function updateSalaryConfig(Request $request, User $employee)

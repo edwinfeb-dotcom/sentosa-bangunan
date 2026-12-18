@@ -15,11 +15,16 @@
     @endif
 </div>
 
+@include('partials.inventory-tabs')
+
 <div class="row g-3 mb-4 align-items-stretch">
     <div class="col-md-5">
-        <div class="stat-card h-100" style="border-left: 4px solid #EF4444;">
-            <div class="stat-label text-danger">Total Sisa Bon (Hutang Berjalan)</div>
-            <div class="stat-value fs-4">Rp {{ number_format($totalDebt, 0, ',', '.') }}</div>
+        <div class="stat-card h-100 d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Sisa Bon (Hutang Berjalan)</div>
+                <div class="stat-value fs-4 text-danger tabular-nums">Rp {{ number_format($totalDebt, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-danger"><i class="ph ph-receipt" aria-hidden="true"></i></div>
         </div>
     </div>
     <div class="col-md-7">
@@ -45,9 +50,18 @@
 </div>
 
 <div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold"><i class="ph ph-clock-countdown text-accent me-1"></i>Daftar Nota &amp; Hutang Dagang Supplier</span>
+        <div class="d-flex flex-wrap gap-1">
+            <a href="{{ route('inventory.invoices.index') }}" class="btn btn-sm {{ !request('status') ? 'btn-dark' : 'btn-light border' }}">Semua</a>
+            <a href="{{ route('inventory.invoices.index', ['status' => 'unpaid']) }}" class="btn btn-sm {{ request('status') === 'unpaid' ? 'btn-danger' : 'btn-light border' }}">Belum Bayar (Tempo)</a>
+            <a href="{{ route('inventory.invoices.index', ['status' => 'partial']) }}" class="btn btn-sm {{ request('status') === 'partial' ? 'btn-warning' : 'btn-light border' }}">Dicicil</a>
+            <a href="{{ route('inventory.invoices.index', ['status' => 'paid']) }}" class="btn btn-sm {{ request('status') === 'paid' ? 'btn-success' : 'btn-light border' }}">Lunas</a>
+        </div>
+    </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th>Supplier & No. Nota</th>
@@ -62,15 +76,15 @@
                 <tbody>
                     @forelse($invoices as $invoice)
                     <tr>
-                        <td>
+                        <td data-label="Supplier &amp; Nota">
                             <div class="fw-semibold text-dark">{{ $invoice->supplier->name ?? '-' }}</div>
                             <small class="text-muted">{{ $invoice->invoice_number ?? 'Tanpa No. Nota' }}</small>
                         </td>
-                        <td class="fw-medium">Rp {{ number_format($invoice->total_amount, 0, ',', '.') }}</td>
-                        <td class="text-success">Rp {{ number_format($invoice->paid_amount, 0, ',', '.') }}</td>
-                        <td class="fw-bold text-danger">Rp {{ number_format($invoice->remaining_amount, 0, ',', '.') }}</td>
-                        <td>{{ $invoice->due_date ? $invoice->due_date->format('d/m/Y') : '-' }}</td>
-                        <td>
+                        <td data-label="Total Tagihan" class="fw-medium">Rp {{ number_format($invoice->total_amount, 0, ',', '.') }}</td>
+                        <td data-label="Sudah Dibayar" class="text-success">Rp {{ number_format($invoice->paid_amount, 0, ',', '.') }}</td>
+                        <td data-label="Sisa Bon" class="fw-bold text-danger">Rp {{ number_format($invoice->remaining_amount, 0, ',', '.') }}</td>
+                        <td data-label="Jatuh Tempo">{{ $invoice->due_date ? $invoice->due_date->format('d/m/Y') : '-' }}</td>
+                        <td data-label="Status">
                             @if($invoice->status === 'paid')
                                 <span class="badge bg-success bg-opacity-10 text-success">Lunas</span>
                             @elseif($invoice->status === 'partial')
@@ -79,7 +93,7 @@
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Belum Bayar</span>
                             @endif
                         </td>
-                        <td class="text-end">
+                        <td data-label="Aksi" class="text-end">
                             @if($invoice->status !== 'paid')
                                 @if(!auth()->user()->isSuperAdmin())
                                     <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#payModal{{ $invoice->id }}">
@@ -95,7 +109,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="7" class="sb-empty-cell text-center py-5 text-muted">
                             <i class="ph ph-receipt fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada nota supplier.
                         </td>

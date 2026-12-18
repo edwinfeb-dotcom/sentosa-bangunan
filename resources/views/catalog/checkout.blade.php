@@ -7,7 +7,7 @@ x-data="checkoutApp()"
 @endsection
 
 @section('content')
-<div class="container py-4 py-md-5">
+<div class="container py-4 py-md-5 pb-5 mb-5 mb-lg-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h3 class="fw-bold mb-1 text-dark">Checkout Pesanan</h3>
@@ -42,7 +42,7 @@ x-data="checkoutApp()"
                         <h5 class="fw-bold mb-3 pb-2 border-bottom">2. Metode Pengiriman</h5>
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
-                                <label class="border rounded p-3 d-flex align-items-start gap-2 w-100 cursor-pointer" :class="shippingMethod === 'antar' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                <label class="sb-choice-card p-3 d-flex align-items-start gap-2 w-100 cursor-pointer" :class="shippingMethod === 'antar' ? 'is-active' : ''">
                                     <input class="form-check-input mt-1" type="radio" name="shipping_method" value="antar" x-model="shippingMethod" required>
                                     <div>
                                         <div class="fw-bold"><i class="ph ph-truck me-1"></i> Antar Armada Toko</div>
@@ -51,7 +51,7 @@ x-data="checkoutApp()"
                                 </label>
                             </div>
                             <div class="col-md-6">
-                                <label class="border rounded p-3 d-flex align-items-start gap-2 w-100 cursor-pointer" :class="shippingMethod === 'ambil' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                <label class="sb-choice-card p-3 d-flex align-items-start gap-2 w-100 cursor-pointer" :class="shippingMethod === 'ambil' ? 'is-active' : ''">
                                     <input class="form-check-input mt-1" type="radio" name="shipping_method" value="ambil" x-model="shippingMethod" required>
                                     <div>
                                         <div class="fw-bold"><i class="ph ph-storefront me-1"></i> Ambil di Toko</div>
@@ -69,7 +69,7 @@ x-data="checkoutApp()"
                         <h5 class="fw-bold mb-3 pb-2 border-bottom">3. Metode Pembayaran</h5>
                         <div class="row g-3 mb-3">
                             <div class="col-md-4">
-                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'cash' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                <label class="sb-choice-card p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'cash' ? 'is-active' : ''">
                                     <input class="form-check-input mt-0" type="radio" name="payment_method" value="cash" x-model="paymentMethod" required>
                                     <div>
                                         <div class="fw-bold">Cash / COD</div>
@@ -78,7 +78,7 @@ x-data="checkoutApp()"
                                 </label>
                             </div>
                             <div class="col-md-4">
-                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'transfer' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                <label class="sb-choice-card p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'transfer' ? 'is-active' : ''">
                                     <input class="form-check-input mt-0" type="radio" name="payment_method" value="transfer" x-model="paymentMethod" required>
                                     <div>
                                         <div class="fw-bold">Transfer Bank</div>
@@ -89,7 +89,7 @@ x-data="checkoutApp()"
                                 </label>
                             </div>
                             <div class="col-md-4">
-                                <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'qris' ? 'border-primary bg-primary bg-opacity-10' : 'bg-light'">
+                                <label class="sb-choice-card p-3 d-flex align-items-center gap-2 w-100 h-100 cursor-pointer" :class="paymentMethod === 'qris' ? 'is-active' : ''">
                                     <input class="form-check-input mt-0" type="radio" name="payment_method" value="qris" x-model="paymentMethod" required>
                                     <div>
                                         <div class="fw-bold"><i class="ph ph-qr-code me-1 text-accent"></i>QRIS</div>
@@ -99,8 +99,8 @@ x-data="checkoutApp()"
                             </div>
                         </div>
 
-                        <div x-show="paymentMethod === 'transfer'" x-transition class="alert alert-info border-0 small mb-4">
-                            <h6 class="fw-bold mb-2 text-dark"><i class="ph ph-bank me-1 text-primary"></i> Rekening Transfer Resmi {{ $storeSetting->store_name }}</h6>
+                        <div x-show="paymentMethod === 'transfer'" x-transition class="sb-payment-panel small mb-4">
+                            <h6 class="fw-bold mb-2 text-dark"><i class="ph ph-bank me-1 text-accent"></i> Rekening Transfer Resmi {{ $storeSetting->store_name }}</h6>
                             @include('catalog.partials.bank-account-cards', ['enableCopyButton' => true, 'copyFn' => 'copyCheckoutBank'])
                             <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
                                 <span class="text-muted">Total yang harus ditransfer:</span>
@@ -108,7 +108,7 @@ x-data="checkoutApp()"
                             </div>
                         </div>
 
-                        <div x-show="paymentMethod === 'qris'" x-transition class="alert alert-light border small mb-4" style="border-left: 4px solid #ea580c !important;">
+                        <div x-show="paymentMethod === 'qris'" x-transition class="sb-payment-panel small mb-4">
                             <div class="fw-bold text-dark mb-2"><i class="ph ph-qr-code text-accent me-1"></i>Scan QRIS {{ $storeSetting->store_name }} &amp; Upload Bukti Bayar</div>
                             @if(!empty($storeSetting->qris_image))
                                 <div class="text-center bg-white border rounded-3 p-3 mb-2">
@@ -179,16 +179,16 @@ x-data="checkoutApp()"
                         <div class="mt-3 pt-2">
                             <div class="d-flex justify-content-between mb-2 small text-muted">
                                 <span>Subtotal Produk</span>
-                                <span x-text="'Rp ' + formatRupiah(subtotal)"></span>
+                                <span class="tabular-nums" x-text="'Rp ' + formatRupiah(subtotal)"></span>
                             </div>
                             <div class="d-flex justify-content-between mb-2 small text-muted">
                                 <span>Ongkos Kirim</span>
-                                <span :class="shippingCost === 0 ? 'text-success fw-bold' : ''" x-text="shippingCost === 0 ? 'Gratis' : 'Rp ' + formatRupiah(shippingCost)"></span>
+                                <span class="tabular-nums" :class="shippingCost === 0 ? 'text-success fw-bold' : ''" x-text="shippingCost === 0 ? 'Gratis' : 'Rp ' + formatRupiah(shippingCost)"></span>
                             </div>
                             <hr>
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <span class="fw-bold fs-6">Total Pembayaran</span>
-                                <span class="fw-bold fs-4 text-primary" x-text="'Rp ' + formatRupiah(grandTotal)"></span>
+                                <span class="fw-bold fs-4 text-accent tabular-nums" x-text="'Rp ' + formatRupiah(grandTotal)"></span>
                             </div>
 
                             <button type="submit" class="btn btn-primary btn-lg w-100" :disabled="cart.length === 0">
@@ -197,6 +197,18 @@ x-data="checkoutApp()"
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <div class="sb-checkout-mobile-bar d-lg-none">
+            <div class="container px-0 d-flex justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="text-muted" style="font-size: 0.72rem;">Total Tagihan</div>
+                    <div class="fw-bold fs-5 text-accent tabular-nums lh-1" x-text="'Rp ' + formatRupiah(grandTotal)"></div>
+                </div>
+                <button type="submit" class="btn btn-primary px-4" :disabled="cart.length === 0">
+                    <i class="ph ph-check-circle"></i> Buat Pesanan
+                </button>
             </div>
         </div>
     </form>

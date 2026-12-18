@@ -45,7 +45,7 @@
                     <div class="col-md-6">
                         <div class="p-3 rounded-3 border" style="background-color: var(--sb-surface-muted);">
                             <div class="text-muted mb-1">Armada &amp; Driver:</div>
-                            <div class="fw-bold text-dark">{{ $job->vehicle->plate_number ?? '-' }} — {{ $job->vehicle->name ?? '-' }}</div>
+                            <div class="fw-bold text-dark">{{ $job->vehicle->plate_number ?? '-' }} - {{ $job->vehicle->name ?? '-' }}</div>
                             <div class="text-secondary">Driver: <strong>{{ $job->driver->name ?? '-' }}</strong></div>
                         </div>
                     </div>

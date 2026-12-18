@@ -14,10 +14,32 @@ use Illuminate\Support\Facades\DB;
 
 class ProjectController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $projects = Project::with('customer')->withSum('materials', 'subtotal')->latest()->paginate(10);
-        return view('project.projects.index', compact('projects'));
+        $projects = Project::with('customer')
+            ->withSum('materials', 'subtotal')
+            ->withSum('loans', 'amount')
+            ->withSum('loans', 'paid_amount')
+            ->latest()
+            ->paginate(10);
+
+        $loans = \App\Models\ProjectLoan::with(['project', 'wallet', 'user'])
+            ->latest('loan_date')
+            ->latest('id')
+            ->paginate(10, ['*'], 'loans_page');
+        $allProjects = Project::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $wallets = \App\Models\Wallet::where('is_active', true)->orderBy('type')->orderBy('name')->get();
+        $activeTab = $request->get('tab') === 'loans' ? 'loans' : 'projects';
+
+        $activeProjectsCount = Project::where('status', 'active')->count();
+        $totalProjectBudget = (float) Project::where('status', '!=', 'cancelled')->sum('budget');
+        $totalProjectRealization = (float) ProjectMaterial::sum('subtotal');
+        $totalProjectRemainingBudget = max(0, $totalProjectBudget - $totalProjectRealization);
+
+        return view('project.projects.index', compact(
+            'projects', 'loans', 'allProjects', 'wallets', 'activeTab',
+            'activeProjectsCount', 'totalProjectBudget', 'totalProjectRealization', 'totalProjectRemainingBudget'
+        ));
     }
 
     public function create()
@@ -54,7 +76,7 @@ class ProjectController extends Controller
 
     public function show(Project $project)
     {
-        $project->load(['customer', 'materials.product', 'materials.user', 'payments.user', 'payments.wallet']);
+        $project->load(['customer', 'materials.product', 'materials.user', 'payments.user', 'payments.wallet', 'loans.wallet', 'loans.user']);
         $products = Product::withStock()->where('is_active', true)->orderBy('name')->get();
         $wallets = \App\Models\Wallet::where('is_active', true)->orderBy('type')->orderBy('name')->get();
 
@@ -73,7 +95,16 @@ class ProjectController extends Controller
             ->filter(fn ($row) => $row['net_qty'] > 0)
             ->values();
 
-        return view('project.projects.show', compact('project', 'products', 'netTakenMaterials', 'wallets'));
+        $subActivitySummary = $project->materials
+            ->groupBy(fn ($m) => $m->sub_activity ?: 'UMUM')
+            ->map(fn ($rows, $sub) => [
+                'sub_activity' => $sub,
+                'items_count' => $rows->count(),
+                'total_subtotal' => (float) $rows->sum('subtotal'),
+            ])
+            ->values();
+
+        return view('project.projects.show', compact('project', 'products', 'netTakenMaterials', 'wallets', 'subActivitySummary'));
     }
 
     public function recordPayment(Request $request, Project $project)
@@ -133,6 +164,7 @@ class ProjectController extends Controller
     {
         $request->validate([
             'product_id' => 'required|exists:products,id',
+            'sub_activity' => 'nullable|string|max:120',
             'qty' => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
             'used_date' => 'required|date',
@@ -158,6 +190,7 @@ class ProjectController extends Controller
                     'project_id' => $lockedProject->id,
                     'product_id' => $product->id,
                     'user_id' => auth()->id(),
+                    'sub_activity' => trim((string) $request->input('sub_activity', '')) ?: 'UMUM',
                     'qty' => $request->qty,
                     'unit_price' => $request->unit_price,
                     'subtotal' => $subtotal,
@@ -283,6 +316,110 @@ class ProjectController extends Controller
     {
         $project->delete();
         return redirect()->route('project.projects.index')->with('success', 'Proyek berhasil dihapus.');
+    }
+
+    public function storeLoan(Request $request, Project $project)
+    {
+        $request->validate([
+            'worker_name' => 'required|string|max:255',
+            'loan_date' => 'required|date',
+            'amount' => 'required|numeric|min:1',
+            'wallet_id' => 'nullable|exists:wallets,id',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        try {
+            DB::transaction(function () use ($request, $project) {
+                $lockedProject = Project::lockForUpdate()->findOrFail($project->id);
+                $amount = (float) $request->amount;
+                $walletId = $request->wallet_id ?: \App\Models\Wallet::where('type', 'cash')->where('is_active', true)->value('id');
+
+                if ($walletId) {
+                    \App\Models\Wallet::lockAndEnsureSufficientBalance((int) $walletId, $amount);
+                }
+
+                $loan = \App\Models\ProjectLoan::create([
+                    'project_id' => $lockedProject->id,
+                    'user_id' => auth()->id(),
+                    'worker_name' => trim($request->worker_name),
+                    'loan_date' => $request->loan_date,
+                    'amount' => $amount,
+                    'paid_amount' => 0,
+                    'wallet_id' => $walletId,
+                    'status' => 'unpaid',
+                    'notes' => $request->notes,
+                ]);
+
+                if ($walletId) {
+                    \App\Models\CashLedger::create([
+                        'wallet_id' => $walletId,
+                        'user_id' => auth()->id(),
+                        'type' => 'out',
+                        'amount' => $amount,
+                        'date' => $request->loan_date,
+                        'category' => 'Kasbon Tukang Proyek',
+                        'description' => "Kasbon {$loan->worker_name} ({$lockedProject->name})",
+                        'reference_type' => \App\Models\ProjectLoan::class,
+                        'reference_id' => $loan->id,
+                    ]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
+
+        return back()->with('success', 'Kasbon tukang proyek berhasil dicatat.');
+    }
+
+    public function payLoan(Request $request, \App\Models\ProjectLoan $loan)
+    {
+        $request->validate([
+            'amount' => 'required|numeric|min:1',
+            'payment_date' => 'required|date',
+            'wallet_id' => 'nullable|exists:wallets,id',
+        ]);
+
+        try {
+            DB::transaction(function () use ($request, $loan) {
+                $lockedLoan = \App\Models\ProjectLoan::with('project')->lockForUpdate()->findOrFail($loan->id);
+                $remaining = max(0, (float) $lockedLoan->amount - (float) $lockedLoan->paid_amount);
+                if ($remaining <= 0) {
+                    throw new \RuntimeException('Kasbon tukang ini sudah lunas.');
+                }
+
+                $payAmount = (float) $request->amount;
+                if ($payAmount > $remaining + 0.01) {
+                    throw new \RuntimeException('Nominal pelunasan melebihi sisa kasbon (Rp ' . number_format($remaining, 0, ',', '.') . ').');
+                }
+
+                $newPaid = (float) $lockedLoan->paid_amount + $payAmount;
+                $newStatus = $newPaid >= ((float) $lockedLoan->amount - 0.01) ? 'paid' : 'partial';
+
+                $lockedLoan->update([
+                    'paid_amount' => $newPaid,
+                    'status' => $newStatus,
+                ]);
+
+                $walletId = $request->wallet_id ?: $lockedLoan->wallet_id ?: \App\Models\Wallet::where('type', 'cash')->where('is_active', true)->value('id');
+                if ($walletId) {
+                    \App\Models\CashLedger::create([
+                        'wallet_id' => $walletId,
+                        'user_id' => auth()->id(),
+                        'type' => 'in',
+                        'amount' => $payAmount,
+                        'date' => $request->payment_date,
+                        'category' => 'Pelunasan Kasbon Tukang',
+                        'description' => "Cicilan/Lunas Kasbon {$lockedLoan->worker_name} ({$lockedLoan->project->name})",
+                        'reference_type' => \App\Models\ProjectLoan::class,
+                        'reference_id' => $lockedLoan->id,
+                    ]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Pembayaran kasbon tukang berhasil dicatat.');
     }
 
     public function import(Request $request)

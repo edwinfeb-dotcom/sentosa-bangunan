@@ -102,7 +102,7 @@ class EscPosReceiptBuilder
 
         // Item Transaksi
         foreach ($sale->items as $item) {
-            $itemName = $this->cleanText($item->product?->name ?? 'Produk Terhapus');
+            $itemName = $this->cleanText($item->product?->name ?? $item->manual_name ?? 'Produk Terhapus');
             foreach ($this->wrapLines($itemName, $columns) as $nameLine) {
                 $raw .= $nameLine . self::LF;
                 $previewLines[] = $nameLine;

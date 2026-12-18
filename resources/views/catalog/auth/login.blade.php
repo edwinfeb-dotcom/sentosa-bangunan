@@ -9,9 +9,7 @@
         <div class="col-lg-5 d-none d-lg-flex">
             <div class="w-100 rounded-4 p-4 p-xl-5 d-flex flex-column justify-content-between border" style="background-color: var(--sb-surface-muted); border-color: var(--sb-border) !important;">
                 <div>
-                    <span class="badge bg-white text-dark border px-3 py-2 mb-4">
-                        <i class="ph ph-sparkle text-accent me-1"></i> AKUN PELANGGAN SENTOSA
-                    </span>
+                    <div class="text-uppercase fw-bold small text-accent mb-2" style="letter-spacing: 0.08em;">Akun Pelanggan Sentosa</div>
                     <h2 class="fw-bold text-dark mb-3" style="letter-spacing: -0.025em; line-height: 1.2;">
                         Belanja material bangunan lebih cepat &amp; terpantau.
                     </h2>

@@ -13,6 +13,8 @@
     </a>
 </div>
 
+@include('partials.management-tabs')
+
 <div class="row g-4">
     <!-- Profil Toko -->
     <div class="col-lg-5">
@@ -35,6 +37,34 @@
                         <label class="form-label">Nomor Telepon / WhatsApp Toko</label>
                         <input type="text" name="store_phone" class="form-control" value="{{ old('store_phone', $setting->store_phone) }}" placeholder="Contoh: 0812-xxxx-xxxx">
                     </div>
+
+                    <div class="border rounded-3 p-3 bg-light mb-3">
+                        <input type="hidden" name="catalog_wa_form_present" value="1">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold small text-dark"><i class="ph ph-whatsapp-logo text-success me-1"></i>WhatsApp Katalog Publik</span>
+                            @if($setting->canShowCatalogWhatsapp())
+                                <span class="badge bg-success bg-opacity-10 text-success">WA Katalog Aktif</span>
+                            @else
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary">Nonaktif / No. Kosong</span>
+                            @endif
+                        </div>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" name="catalog_wa_enabled" value="1" id="catalogWaEnabled" {{ old('catalog_wa_enabled', $setting->catalog_wa_enabled ?? true) ? 'checked' : '' }}>
+                            <label class="form-check-label small fw-semibold text-dark" for="catalogWaEnabled">Tampilkan tombol Hubungi &amp; Pesan via WhatsApp di Katalog</label>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">Nomor WhatsApp Khusus Katalog (Opsional)</label>
+                            <input type="text" name="catalog_wa_number" class="form-control form-control-sm" value="{{ old('catalog_wa_number', $setting->catalog_wa_number) }}" placeholder="Contoh: 0852-xxxx-xxxx">
+                            <div class="form-text small">
+                                Kosongkan untuk memakai Nomor Telepon / WA Toko (bawaan sementara: <strong>{{ \App\Models\StoreSetting::DEFAULT_PHONE }}</strong>). Nomor aktif saat ini: <strong class="text-success">{{ $setting->resolvedWhatsappDisplayNumber() }}</strong>.
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label small mb-1">Pesan Pembuka Otomatis Pelanggan</label>
+                            <input type="text" name="catalog_wa_greeting" class="form-control form-control-sm" value="{{ old('catalog_wa_greeting', $setting->catalog_wa_greeting) }}" placeholder="Halo Sentosa Bangunan, saya ingin bertanya ke admin/kasir atau memesan material:">
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label">Catatan Instruksi Transfer Pembeli</label>
                         <input type="text" name="bank_transfer_note" class="form-control" value="{{ old('bank_transfer_note', $setting->bank_transfer_note) }}" placeholder="Contoh: Mohon cantumkan kode pesanan saat transfer">

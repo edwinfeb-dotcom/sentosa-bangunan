@@ -9,7 +9,7 @@
             <a href="{{ route('inventory.po.index') }}" class="btn btn-light border btn-sm me-3">
                 <i class="ph ph-arrow-left"></i>
             </a>
-            <h4 class="fw-bold mb-0" style="color: #1E293B;">{{ isset($po) ? 'Edit Purchase Order: ' . $po->po_number : 'Buat Purchase Order Baru' }}</h4>
+            <h4 class="fw-bold mb-0 text-dark">{{ isset($po) ? 'Edit Purchase Order: ' . $po->po_number : 'Buat Purchase Order Baru' }}</h4>
         </div>
 
         <div class="card">
@@ -35,7 +35,7 @@
                             <select class="form-select bg-white" name="supplier_id" required>
                                 <option value="">-- Pilih Supplier --</option>
                                 @foreach($suppliers as $supplier)
-                                    <option value="{{ $supplier->id }}" {{ old('supplier_id', $po->supplier_id ?? '') == $supplier->id ? 'selected' : '' }}>{{ $supplier->name }}</option>
+                                    <option value="{{ $supplier->id }}" {{ old('supplier_id', $po->supplier_id ?? ($prefillProduct->supplier_id ?? '')) == $supplier->id ? 'selected' : '' }}>{{ $supplier->name }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -118,9 +118,16 @@
     function poForm() {
         let nextUid = 1;
         @php
-            $initialPoItems = isset($po)
-                ? $po->items->map(fn ($it) => ['product_id' => $it->product_id, 'qty' => (int) $it->qty, 'price' => (float) $it->price])->values()
-                : [['product_id' => '', 'qty' => 1, 'price' => 0]];
+            if (isset($po)) {
+                $initialPoItems = $po->items->map(fn ($it) => ['product_id' => (string) $it->product_id, 'qty' => (int) $it->qty, 'price' => (float) $it->price])->values();
+            } elseif (!empty($prefillProduct)) {
+                $suggestedQty = ($prefillQty ?? 0) > 0
+                    ? (int) $prefillQty
+                    : max(1, (int) $prefillProduct->stock_minimum - (int) $prefillProduct->current_stock + 5);
+                $initialPoItems = [['product_id' => (string) $prefillProduct->id, 'qty' => $suggestedQty, 'price' => (float) $prefillProduct->purchase_price]];
+            } else {
+                $initialPoItems = [['product_id' => '', 'qty' => 1, 'price' => 0]];
+            }
         @endphp
         const rawItems = @json($initialPoItems);
         return {

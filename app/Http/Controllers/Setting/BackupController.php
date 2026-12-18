@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Setting;
 
 use App\Exports\DailyReportsExport;
 use App\Http\Controllers\Controller;
+use App\Services\Spreadsheet\OwnerWorkbookXlsmExporter;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Maatwebsite\Excel\Facades\Excel;
@@ -35,9 +37,15 @@ class BackupController extends Controller
         return view('setting.backup.index', compact('backupFiles'));
     }
 
-    public function exportReports()
+    public function exportReports(Request $request, OwnerWorkbookXlsmExporter $xlsmExporter)
     {
-        return Excel::download(new DailyReportsExport, 'Laporan_Harian_' . date('Y-m-d') . '.xlsx');
+        if ($request->query('format') === 'xlsx') {
+            return Excel::download(new DailyReportsExport, 'Laporan_Harian_' . date('Y-m-d') . '.xlsx');
+        }
+
+        $year = $request->filled('year') ? (int) $request->query('year') : null;
+
+        return $xlsmExporter->downloadResponse($year);
     }
 
     public function downloadSql(): StreamedResponse

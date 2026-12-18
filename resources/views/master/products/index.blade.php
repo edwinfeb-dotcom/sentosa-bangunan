@@ -12,20 +12,36 @@
         <a href="{{ route('master.products.barcode') }}" class="btn btn-outline-dark">
             <i class="ph ph-barcode"></i> Cetak Label
         </a>
-        <a href="{{ route('master.products.export') }}" class="btn btn-outline-primary">
-            <i class="ph ph-file-xls"></i> Export Excel
-        </a>
-        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importModal">
-            <i class="ph ph-upload-simple"></i> Import Excel
-        </button>
-        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#importImagesModal">
-            <i class="ph ph-image"></i> Import Gambar (Excel)
-        </button>
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="ph ph-file-xls"></i> Import / Export
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{{ route('master.products.export') }}">
+                        <i class="ph ph-download-simple text-accent"></i> Export Excel (.xlsx)
+                    </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <button type="button" class="dropdown-item d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#importModal">
+                        <i class="ph ph-upload-simple text-success"></i> Import Produk (Excel / Makro)
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#importImagesModal">
+                        <i class="ph ph-image text-secondary"></i> Import Gambar (Excel)
+                    </button>
+                </li>
+            </ul>
+        </div>
         <a href="{{ route('master.products.create') }}" class="btn btn-primary">
             <i class="ph ph-plus"></i> Tambah Produk
         </a>
     </div>
 </div>
+
+@include('partials.inventory-tabs')
 
 <!-- Search & Filter -->
 <div class="card mb-4">
@@ -66,13 +82,37 @@
                 <a href="{{ route('master.products.index') }}" class="btn btn-light border">Reset</a>
             </div>
         </form>
+        @if(request()->anyFilled(['search', 'category_id', 'supplier_id', 'stock_status']))
+            <div class="mt-3 pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+                <span class="small text-muted fw-semibold">Filter aktif:</span>
+                @if(request()->filled('search'))
+                    <span class="sb-filter-chip"><i class="ph ph-magnifying-glass"></i> "{{ request('search') }}"</span>
+                @endif
+                @if(request()->filled('category_id'))
+                    @php $activeCat = $categories->firstWhere('id', request('category_id')); @endphp
+                    @if($activeCat)
+                        <span class="sb-filter-chip"><i class="ph ph-tag"></i> {{ $activeCat->name }}</span>
+                    @endif
+                @endif
+                @if(request()->filled('supplier_id'))
+                    @php $activeSup = collect($suppliers ?? [])->firstWhere('id', request('supplier_id')); @endphp
+                    @if($activeSup)
+                        <span class="sb-filter-chip"><i class="ph ph-buildings"></i> {{ $activeSup->name }}</span>
+                    @endif
+                @endif
+                @if(request()->filled('stock_status'))
+                    <span class="sb-filter-chip"><i class="ph ph-warning-circle"></i> {{ request('stock_status') === 'empty' ? 'Stok Habis (0)' : 'Stok Kritis' }}</span>
+                @endif
+                <a href="{{ route('master.products.index') }}" class="small text-decoration-none fw-semibold text-danger ms-1">Hapus Semua Filter</a>
+            </div>
+        @endif
     </div>
 </div>
 
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th width="5%">No</th>
@@ -88,17 +128,23 @@
                 <tbody>
                     @forelse($products as $index => $product)
                     <tr>
-                        <td class="text-muted">{{ $products->firstItem() + $index }}</td>
-                        <td>
+                        <td class="text-muted tabular-nums" data-label="No">{{ $products->firstItem() + $index }}</td>
+                        <td data-label="Produk">
                             <div class="d-flex align-items-center gap-2">
                                 @if($product->image)
-                                    <img src="{{ asset('storage/' . $product->image) }}"
-                                         alt="{{ $product->name }}"
-                                         class="rounded border"
-                                         style="width: 38px; height: 38px; object-fit: cover; cursor: zoom-in;"
-                                         loading="lazy"
-                                         decoding="async"
-                                         onclick="showProductPreview('{{ asset('storage/' . $product->image) }}', '{{ addslashes($product->name) }}')">
+                                    <button type="button"
+                                            class="btn p-0 border-0 bg-transparent flex-shrink-0"
+                                            aria-label="Perbesar foto {{ $product->name }}"
+                                            onclick="showProductPreview('{{ asset('storage/' . $product->image) }}', '{{ addslashes($product->name) }}')">
+                                        <img src="{{ asset('storage/' . $product->image) }}"
+                                             alt="{{ $product->name }}"
+                                             width="38"
+                                             height="38"
+                                             class="rounded border"
+                                             style="width: 38px; height: 38px; object-fit: cover; cursor: zoom-in;"
+                                             loading="lazy"
+                                             decoding="async">
+                                    </button>
                                 @else
                                     <div class="bg-light rounded border d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
                                         <i class="ph ph-package text-muted"></i>
@@ -123,43 +169,46 @@
                                 </div>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Barcode">
                             <span class="badge bg-secondary bg-opacity-10 text-secondary font-monospace">
                                 {{ $product->barcode ?? '-' }}
                             </span>
                         </td>
-                        <td>{{ $product->category->name ?? '-' }}</td>
-                        <td class="fw-semibold">Rp {{ number_format($product->selling_price, 0, ',', '.') }}</td>
-                        <td>
+                        <td data-label="Kategori">{{ $product->category->name ?? '-' }}</td>
+                        <td class="fw-semibold tabular-nums" data-label="Harga Jual">Rp {{ number_format($product->selling_price, 0, ',', '.') }}</td>
+                        <td data-label="Stok">
                             <a href="{{ route('master.products.edit', $product->id) }}#initial_stock"
                                class="badge text-decoration-none {{ $product->current_stock <= $product->stock_minimum ? 'bg-danger bg-opacity-10 text-danger' : 'bg-success bg-opacity-10 text-success' }}"
                                title="Klik untuk menyesuaikan stok">
                                 {{ $product->current_stock }} {{ $product->unit }} <i class="ph ph-pencil-simple ms-1" style="font-size: 0.65rem;"></i>
                             </a>
                         </td>
-                        <td>
+                        <td data-label="Status">
                             @if($product->is_active)
                                 <span class="badge bg-success bg-opacity-10 text-success">Aktif</span>
                             @else
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Nonaktif</span>
                             @endif
                         </td>
-                        <td class="text-end">
-                            <a href="{{ route('master.products.edit', $product->id) }}" class="btn btn-sm btn-light border" title="Edit">
-                                <i class="ph ph-pencil-simple text-primary"></i>
-                            </a>
-                            <form action="{{ route('master.products.destroy', $product->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus produk ini?" data-sb-item="{{ $product->name }}">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
-                                    <i class="ph ph-trash text-danger"></i>
-                                </button>
-                            </form>
+                        <td class="text-end" data-label="Aksi">
+                            <div class="sb-row-actions">
+                                <a href="{{ route('master.products.edit', $product->id) }}" class="btn btn-sm btn-light border" title="Edit">
+                                    <i class="ph ph-pencil-simple text-accent"></i>
+                                </a>
+                                <div class="sb-btn-divider" aria-hidden="true"></div>
+                                <form action="{{ route('master.products.destroy', $product->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus produk ini?" data-sb-item="{{ $product->name }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
+                                        <i class="ph ph-trash text-danger"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="8" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted sb-empty-cell">
                             <i class="ph ph-package fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada data produk.
                         </td>
@@ -186,7 +235,7 @@
                 <ul class="nav nav-pills mb-3 gap-2" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link active" id="tab-auto-import-btn" data-bs-toggle="pill" data-bs-target="#tab-auto-import" type="button" role="tab">
-                            <i class="ph ph-magic-wand me-1"></i> Auto-Deteksi / Template Cepat
+                            <i class="ph ph-table me-1"></i> Auto-Deteksi / Template Cepat
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
@@ -220,7 +269,7 @@
                                 </ul>
                             </div>
 
-                            <label for="file" class="form-label">2. Pilih File Excel / Makro / CSV (.xlsx, .xlsm, .xls, .csv — Maks 25MB)</label>
+                            <label for="file" class="form-label">2. Pilih File Excel / Makro / CSV (.xlsx, .xlsm, .xls, .csv, Maks 25MB)</label>
                             <input type="file" class="form-control mb-3" id="file" name="file" accept=".xlsx, .xls, .xlsm, .csv" required>
 
                             <div class="form-check mb-4">
@@ -293,7 +342,7 @@
                                                     <span x-text="field.label"></span>
                                                 </label>
                                                 <select :name="'map[' + field.key + ']'" class="form-select form-select-sm" x-model="mapping[field.key]" :required="field.required">
-                                                    <option value="">— Abaikan —</option>
+                                                    <option value="">-- Abaikan --</option>
                                                     <template x-for="col in currentHeaderColumns" :key="col.idx">
                                                         <option :value="col.idx" x-text="col.label"></option>
                                                     </template>
@@ -382,12 +431,12 @@
                             <div class="alert alert-light border small mb-3">
                                 <div class="fw-bold mb-1">Masukkan Data, Stok, &amp; Foto Sekaligus di Excel (.xlsx):</div>
                                 <ol class="mb-0 ps-3">
-                                    <li>Download template di atas — sudah tersedia kolom <code>kode_barang</code>, <code>nama_produk</code>, <code>kategori</code>, <code>satuan</code>, <code>harga_beli</code>, <code>harga_jual</code>, <code>stok</code>, <code>minimal_stok</code>, dan <strong>Kolom I (biru muda)</strong> untuk foto.</li>
+                                    <li>Download template di atas: sudah tersedia kolom <code>kode_barang</code>, <code>nama_produk</code>, <code>kategori</code>, <code>satuan</code>, <code>harga_beli</code>, <code>harga_jual</code>, <code>stok</code>, <code>minimal_stok</code>, dan <strong>Kolom I (biru muda)</strong> untuk foto.</li>
                                     <li>Isi data/stok dan sisipkan foto lewat <strong>Insert &rarr; Pictures &rarr; This Device</strong> pada Kolom I (PNG/JPG/WEBP).</li>
-                                    <li>Simpan <code>.xlsx</code> lalu upload di bawah ini — seluruh produk, harga, stok, dan foto langsung terupdate sekali klik!</li>
+                                    <li>Simpan <code>.xlsx</code> lalu upload di bawah ini agar seluruh produk, harga, stok, dan foto langsung terupdate sekali klik.</li>
                                 </ol>
                             </div>
-                            <label for="image_excel_file" class="form-label fw-semibold">Pilih File Excel Berisi Gambar (.xlsx — Maks 25MB)</label>
+                            <label for="image_excel_file" class="form-label fw-semibold">Pilih File Excel Berisi Gambar (.xlsx, Maks 25MB)</label>
                             <input type="file" class="form-control mb-3" id="image_excel_file" name="file" accept=".xlsx,.xls" required>
                             <div class="d-flex justify-content-end gap-2">
                                 <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
@@ -406,10 +455,10 @@
                                 <div class="fw-bold mb-1">Upload 100+ File Foto Sekaligus Tanpa Excel (PNG, JPG, JPEG, WEBP):</div>
                                 <ol class="mb-0 ps-3">
                                     <li>Beri nama file tiap foto sesuai <strong>kode_barang / barcode</strong> atau <strong>nama produk</strong> (misal: <code>8991234560001.jpg</code> atau <code>PRD-15.png</code>).</li>
-                                    <li>Tekan <strong>Ctrl + A</strong> dan pilih semua foto sekaligus pada input di bawah — sistem otomatis memasangkan setiap foto ke barang yang sesuai.</li>
+                                    <li>Tekan <strong>Ctrl + A</strong> dan pilih semua foto sekaligus pada input di bawah; sistem otomatis memasangkan setiap foto ke barang yang sesuai.</li>
                                 </ol>
                             </div>
-                            <label for="batch_images_input" class="form-label fw-semibold">Pilih Banyak File Foto (PNG/JPG/WEBP — atau .xlsx)</label>
+                            <label for="batch_images_input" class="form-label fw-semibold">Pilih Banyak File Foto (PNG/JPG/WEBP atau .xlsx)</label>
                             <input type="file" class="form-control mb-2" id="batch_images_input" name="images[]" accept=".png,.jpg,.jpeg,.gif,.webp,.xlsx,.xls" multiple required>
                             <div id="batch_images_preview" class="small text-muted mb-3"></div>
                             <div class="d-flex justify-content-end gap-2">

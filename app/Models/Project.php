@@ -28,6 +28,11 @@ class Project extends Model
         return $this->hasMany(ProjectMaterial::class)->latest('used_date');
     }
 
+    public function loans()
+    {
+        return $this->hasMany(ProjectLoan::class)->latest('loan_date');
+    }
+
     public function getTotalMaterialCostAttribute(): float
     {
         return (float) $this->materials()->sum('subtotal');

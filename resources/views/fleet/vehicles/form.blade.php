@@ -9,7 +9,7 @@
             <a href="{{ route('fleet.vehicles.index') }}" class="btn btn-light border btn-sm me-3">
                 <i class="ph ph-arrow-left"></i>
             </a>
-            <h4 class="fw-bold mb-0" style="color: #1E293B;">
+            <h4 class="fw-bold mb-0 text-dark">
                 {{ isset($vehicle) ? 'Edit Kendaraan' : 'Tambah Kendaraan Baru' }}
             </h4>
         </div>

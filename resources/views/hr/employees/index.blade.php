@@ -23,10 +23,12 @@
     </div>
 </div>
 
+@include('partials.management-tabs')
+
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th class="ps-4">Karyawan</th>
@@ -41,7 +43,7 @@
                 <tbody>
                     @forelse($employees as $emp)
                     <tr>
-                        <td class="ps-4">
+                        <td class="ps-4" data-label="Karyawan">
                             <div class="d-flex align-items-center gap-3">
                                 @if($emp->photo)
                                     <img src="{{ asset('storage/' . $emp->photo) }}" alt="Foto" class="rounded-circle object-fit-cover" style="width: 40px; height: 40px;" loading="lazy" decoding="async">
@@ -51,16 +53,16 @@
                                     </div>
                                 @endif
                                 <div>
-                                    <div class="fw-semibold" style="color: #1E293B;">{{ $emp->name }}</div>
+                                    <div class="fw-semibold text-dark">{{ $emp->name }}</div>
                                     <small class="text-muted">{{ $emp->email }}</small>
                                 </div>
                             </div>
                         </td>
-                        <td class="text-capitalize">{{ $emp->employee_category }}</td>
-                        <td><span class="badge bg-light text-dark border">{{ \App\Models\User::roleLabel($emp->role) }}</span></td>
-                        <td>{{ $emp->phone ?? '-' }}</td>
-                        <td>{{ $emp->join_date ? $emp->join_date->format('d/m/Y') : '-' }}</td>
-                        <td>
+                        <td class="text-capitalize" data-label="Kategori">{{ $emp->employee_category }}</td>
+                        <td data-label="Jabatan"><span class="badge bg-light text-dark border">{{ \App\Models\User::roleLabel($emp->role) }}</span></td>
+                        <td data-label="No. HP">{{ $emp->phone ?? '-' }}</td>
+                        <td data-label="Tgl Masuk">{{ $emp->join_date ? $emp->join_date->format('d/m/Y') : '-' }}</td>
+                        <td data-label="Status">
                             @if($emp->employee_status === 'aktif')
                                 <span class="badge bg-success bg-opacity-10 text-success">Aktif</span>
                             @elseif($emp->employee_status === 'training')
@@ -69,22 +71,25 @@
                                 <span class="badge bg-danger bg-opacity-10 text-danger">Nonaktif</span>
                             @endif
                         </td>
-                        <td class="text-end pe-4">
-                            <a href="{{ route('hr.employees.edit', $emp->id) }}" class="btn btn-sm btn-light border" title="Edit">
-                                <i class="ph ph-pencil-simple text-primary"></i>
-                            </a>
-                            <form action="{{ route('hr.employees.destroy', $emp->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus karyawan ini?" data-sb-item="{{ $emp->name }}">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
-                                    <i class="ph ph-trash text-danger"></i>
-                                </button>
-                            </form>
+                        <td class="text-end pe-4" data-label="Aksi">
+                            <div class="sb-row-actions">
+                                <a href="{{ route('hr.employees.edit', $emp->id) }}" class="btn btn-sm btn-light border" title="Edit">
+                                    <i class="ph ph-pencil-simple text-primary"></i>
+                                </a>
+                                <div class="sb-btn-divider" aria-hidden="true"></div>
+                                <form action="{{ route('hr.employees.destroy', $emp->id) }}" method="POST" class="d-inline" data-sb-confirm="Yakin ingin menghapus karyawan ini?" data-sb-item="{{ $emp->name }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-light border" title="Hapus">
+                                        <i class="ph ph-trash text-danger"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="7" class="text-center py-5 text-muted sb-empty-cell">
                             <i class="ph ph-users fs-1 d-block mb-2 text-secondary opacity-50"></i>
                             Belum ada data karyawan.
                         </td>

@@ -27,6 +27,8 @@
     @endif
 </div>
 
+@include('partials.hr-payroll-tabs')
+
 <div class="row g-4 mb-4">
     <!-- Scan QR & Clock In/Out Karyawan -->
     <div class="col-lg-4">

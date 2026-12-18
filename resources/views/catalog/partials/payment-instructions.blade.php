@@ -1,5 +1,5 @@
 @if($order->payment_method === 'qris')
-    <div class="alert alert-light border text-start mb-4 shadow-sm" style="border-left: 4px solid #ea580c !important;">
+    <div class="sb-payment-panel text-start mb-4 shadow-sm">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
             <h6 class="fw-bold mb-0 text-dark"><i class="ph ph-qr-code text-accent me-1"></i> Pembayaran QRIS Toko</h6>
             <span class="badge {{ $order->payment_status_badge_class }}">{{ $order->payment_status_label }}</span>
@@ -59,7 +59,7 @@
         @endif
     </div>
 @elseif($order->payment_method === 'transfer')
-    <div class="alert alert-info border-0 text-start mb-4">
+    <div class="sb-payment-panel text-start mb-4 shadow-sm">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
             <h6 class="fw-bold mb-0"><i class="ph ph-bank me-1"></i> Instruksi Pembayaran Transfer</h6>
             <span class="badge {{ $order->payment_status_badge_class }}">{{ $order->payment_status_label }}</span>

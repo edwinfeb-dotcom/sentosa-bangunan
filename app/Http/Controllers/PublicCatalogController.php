@@ -41,6 +41,12 @@ class PublicCatalogController extends Controller
             $query->where('selling_price', '<=', (float) $request->max_price);
         }
 
+        if ($request->boolean('in_stock')) {
+            $query->whereRaw(
+                "(COALESCE((SELECT SUM(qty) FROM stock_ledgers WHERE stock_ledgers.product_id = products.id AND stock_ledgers.type = 'in'), 0) - COALESCE((SELECT SUM(qty) FROM stock_ledgers WHERE stock_ledgers.product_id = products.id AND stock_ledgers.type = 'out'), 0)) > 0"
+            );
+        }
+
         $sort = $request->get('sort', 'latest');
         match ($sort) {
             'price_asc' => $query->orderBy('selling_price', 'asc'),
@@ -49,8 +55,12 @@ class PublicCatalogController extends Controller
             default => $query->latest(),
         };
 
-        $products = $query->paginate(12)->withQueryString();
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $products = $query->paginate(12)->withQueryString()->fragment('katalog-produk');
+        $categories = Category::where('is_active', true)
+            ->withCount(['products' => fn ($q) => $q->where('is_active', true)])
+            ->orderBy('name')
+            ->get();
+        $totalActiveProducts = Product::where('is_active', true)->count();
 
         $dbCart = [];
         if (auth()->check()) {
@@ -71,7 +81,7 @@ class PublicCatalogController extends Controller
                 ->toArray();
         }
 
-        return view('catalog.index', compact('products', 'categories', 'sort', 'dbCart'));
+        return view('catalog.index', compact('products', 'categories', 'sort', 'dbCart', 'totalActiveProducts'));
     }
 
     public function syncCart(Request $request)

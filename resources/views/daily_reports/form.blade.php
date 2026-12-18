@@ -24,17 +24,24 @@
             @endif
         </div>
 
-        <form action="{{ route('daily-reports.store') }}" method="POST" enctype="multipart/form-data" x-data="laporanKasir()">
+        <form id="dailyReportForm" action="{{ route('daily-reports.store') }}" method="POST" enctype="multipart/form-data" x-data="laporanKasir()">
             @csrf
 
-            <div class="card mb-3 border-0 shadow-sm" style="background-color: #FFFBEB;">
+            <div x-show="restoredDraft" x-cloak class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div class="small">
+                    <strong>Draft Laporan Harian dipulihkan.</strong> Isian Anda sebelumnya masih tersimpan agar bisa dilanjutkan.
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger" @click="discardDraft(true)">Hapus Draft</button>
+            </div>
+
+            <div class="card mb-3 border shadow-sm" style="background-color: var(--sb-card-header); border-color: var(--sb-border-strong) !important;">
                 <div class="card-body p-3 d-flex flex-wrap align-items-center gap-3">
                     <div class="bg-warning bg-opacity-25 text-warning-emphasis rounded p-2 d-flex align-items-center justify-content-center">
                         <i class="ph ph-calendar-blank fs-4"></i>
                     </div>
                     <div class="flex-grow-1">
                         <label class="form-label fw-bold mb-1">Tanggal Laporan</label>
-                        <input type="date" class="form-control border-warning" name="date" value="{{ old('date', date('Y-m-d')) }}" required>
+                        <input type="date" class="form-control" name="date" value="{{ old('date', date('Y-m-d')) }}" required>
                     </div>
                 </div>
             </div>
@@ -53,6 +60,23 @@
                     </h2>
                     <div id="step1" class="accordion-collapse collapse {{ $firstOpenSection === 'piket' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
+                            @if(($carriedOverTasks ?? collect())->isNotEmpty())
+                                <div class="alert border mb-3" style="background-color: var(--sb-accent-soft); border-color: var(--sb-accent-border) !important;">
+                                    <div class="small fw-bold text-accent mb-2">
+                                        <i class="ph ph-clock-counter-clockwise me-1"></i>Tugas Terbawa (Belum Selesai Hari Sebelumnya)
+                                    </div>
+                                    @foreach($carriedOverTasks as $cIdx => $task)
+                                        <div class="form-check mb-1">
+                                            <input class="form-check-input" type="checkbox" name="carried_over_checked[]" value="{{ $task['label'] }}" id="carried_task_{{ $cIdx }}">
+                                            <label class="form-check-label small" for="carried_task_{{ $cIdx }}">
+                                                <span class="badge bg-warning text-dark me-1">{{ $task['section'] }}</span>
+                                                <strong>{{ $task['title'] }}</strong>
+                                                <span class="text-muted">(dari {{ $task['from_date'] }})</span>
+                                            </label>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                             @if(!empty($templates['piket']))
                                 <div class="bg-light rounded p-3 mb-3">
                                     <div class="small fw-bold text-muted mb-2">Daftar Tugas Piket:</div>
@@ -61,7 +85,7 @@
                                             <input class="form-check-input" type="checkbox" name="checked_items[]" value="[Piket] {{ $tpl->title }}" id="tpl_piket_{{ $tpl->id }}">
                                             <label class="form-check-label small" for="tpl_piket_{{ $tpl->id }}">
                                                 <strong>{{ $tpl->title }}</strong>
-                                                @if($tpl->description) <span class="text-muted">— {{ $tpl->description }}</span> @endif
+                                                @if($tpl->description) <span class="text-muted">({{ $tpl->description }})</span> @endif
                                             </label>
                                         </div>
                                     @endforeach
@@ -88,7 +112,7 @@
                             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                 <span class="small text-muted">Isi manual sesuai fisik kasir atau tarik otomatis dari POS hari ini:</span>
                                 <button type="button" class="btn btn-sm btn-outline-primary" @click="fetchPosSummary()">
-                                    <i class="ph ph-magic-wand"></i> Isi Otomatis dari POS
+                                    <i class="ph ph-arrows-clockwise"></i> Isi Otomatis dari POS
                                 </button>
                             </div>
                             <div class="row g-3">
@@ -105,10 +129,42 @@
                                     <input type="number" class="form-control" name="transfer" x-model.number="transfer" min="0" required>
                                 </div>
                             </div>
-                            <div class="mt-3 p-3 bg-success bg-opacity-10 rounded border border-success border-opacity-25 d-flex justify-content-between align-items-center">
+                            <div class="mt-3 p-3 bg-success bg-opacity-10 rounded border border-success border-opacity-25 d-flex justify-content-between align-items-center mb-3">
                                 <span class="fw-bold text-success">Total Kasir (Otomatis):</span>
                                 <span class="fs-5 fw-bold text-success" x-text="'Rp ' + formatRupiah(totalKasir)"></span>
                                 <input type="hidden" name="total_kasir" :value="totalKasir">
+                            </div>
+
+                            <div class="border-top pt-3 mt-2">
+                                <div class="small fw-bold text-muted mb-2">Komponen Pembukuan Internal Toko (K1, K2, Modal -1 &amp; Agen):</div>
+                                <div class="row g-2">
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label small">K1 (Rp)</label>
+                                        <input type="number" class="form-control form-control-sm tabular-nums" name="k1_amount" value="{{ old('k1_amount', 0) }}" min="0">
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label small">K2 (Rp)</label>
+                                        <input type="number" class="form-control form-control-sm tabular-nums" name="k2_amount" value="{{ old('k2_amount', 0) }}" min="0">
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label small">Modal (-1) (Rp)</label>
+                                        <input type="number" class="form-control form-control-sm tabular-nums" name="modal_minus_one" value="{{ old('modal_minus_one', 0) }}" min="0">
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label small">Operasional (Rp)</label>
+                                        <input type="number" class="form-control form-control-sm tabular-nums" name="operasional_amount" value="{{ old('operasional_amount', 0) }}" min="0">
+                                    </div>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small">Tarik Tunai Agen (Rp)</label>
+                                        <input type="number" class="form-control form-control-sm tabular-nums" name="tarik_tunai_agen" value="{{ old('tarik_tunai_agen', 0) }}" min="0">
+                                    </div>
+                                </div>
+                                <div class="form-check mt-3">
+                                    <input class="form-check-input" type="checkbox" id="carryOverPettyCash" name="carry_over_petty_cash" value="1" checked>
+                                    <label class="form-check-label small fw-semibold" for="carryOverPettyCash">
+                                        Jadikan Uang Kecil sebagai kas sesi berikutnya (Carry-Over Kas Kecil, bukan pendapatan baru)
+                                    </label>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -128,6 +184,10 @@
                     </h2>
                     <div id="step3" class="accordion-collapse collapse {{ $firstOpenSection === 'barang_datang' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Retase Pasir / Batu (Jumlah Trip Hari Ini)</label>
+                                <input type="number" class="form-control form-control-sm tabular-nums" style="max-width: 220px;" name="retase_pasir_batu" value="{{ old('retase_pasir_batu', 0) }}" min="0" step="1">
+                            </div>
                             <label class="form-label small text-muted">Catatan pesanan, penerimaan barang &amp; nota supplier</label>
                             <textarea class="form-control" name="barang_datang" rows="2" placeholder="Contoh: Semen 50 sak diterima dari PT ABC, atau Tidak ada barang datang..." @if($sectionRules['barang_datang'] === 'required') required @endif>{{ old('barang_datang') }}</textarea>
                         </div>
@@ -156,7 +216,7 @@
                                             <input class="form-check-input" type="checkbox" name="checked_items[]" value="[Aset] {{ $tpl->title }}" id="tpl_aset_{{ $tpl->id }}">
                                             <label class="form-check-label small" for="tpl_aset_{{ $tpl->id }}">
                                                 <strong>{{ $tpl->title }}</strong>
-                                                @if($tpl->description) <span class="text-muted">— {{ $tpl->description }}</span> @endif
+                                                @if($tpl->description) <span class="text-muted">({{ $tpl->description }})</span> @endif
                                             </label>
                                         </div>
                                     @endforeach
@@ -193,6 +253,10 @@
                     </h2>
                     <div id="step5" class="accordion-collapse collapse {{ $firstOpenSection === 'absensi' ? 'show' : '' }}" data-bs-parent="#reportAccordion">
                         <div class="accordion-body">
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Retase Pasir / Batu (Jumlah Trip Hari Ini)</label>
+                                <input type="number" class="form-control form-control-sm tabular-nums" style="max-width: 220px;" name="retase_pasir_batu" value="{{ old('retase_pasir_batu', 0) }}" min="0" step="1">
+                            </div>
                             <label class="form-label small text-muted">
                                 {{ auth()->user()->role === 'driver' ? 'Catatan jumlah ritase pengiriman, rute tujuan, jam pulang & lembur bongkar' : 'Kehadiran staf, jam pulang, retase driver, atau catatan izin/lembur' }}
                             </label>
@@ -275,9 +339,9 @@
             </div>
 
             <!-- Step 8 -->
-            <div class="card border-0 shadow-sm mt-4" style="background-color: #F0FDF4;">
+            <div class="card border shadow-sm mt-4" style="background-color: var(--sb-accent-soft); border-color: var(--sb-accent-border) !important;">
                 <div class="card-body p-4 text-center">
-                    <h5 class="fw-bold text-success mb-2"><i class="ph ph-paper-plane-right me-2"></i>8. Kirim Laporan Harian</h5>
+                    <h5 class="fw-bold text-accent mb-2"><i class="ph ph-paper-plane-right me-2"></i>8. Kirim Laporan Harian</h5>
                     <p class="text-muted small mb-4">Setelah disimpan, sistem menghasilkan kode verifikasi unik untuk validasi Admin/Owner.</p>
                     <div class="d-flex justify-content-center gap-2">
                         <a href="{{ route('daily-reports.index') }}" class="btn btn-light border">Batal</a>
@@ -293,10 +357,147 @@
 @push('scripts')
 <script>
     function laporanKasir() {
+        const draftKey = 'sb_draft_daily_report_{{ auth()->id() }}';
+        const hasServerOldInput = @json(session()->hasOldInput());
+
         return {
             uangKecil: {{ old('uang_kecil', 0) }},
             uangBesar: {{ old('uang_besar', 0) }},
             transfer: {{ old('transfer', 0) }},
+            hasChanges: false,
+            restoredDraft: false,
+            init() {
+                const formEl = document.getElementById('dailyReportForm');
+                if (!formEl) return;
+
+                if (!hasServerOldInput) {
+                    this.restoreDraft(formEl);
+                }
+
+                const markDirty = (event) => {
+                    if (event && event.isTrusted === false) return;
+                    this.hasChanges = true;
+                };
+                formEl.addEventListener('input', markDirty);
+                formEl.addEventListener('change', markDirty);
+
+                formEl.addEventListener('submit', () => {
+                    this.hasChanges = false;
+                    this.restoredDraft = false;
+                    try {
+                        localStorage.removeItem(draftKey);
+                    } catch (e) {}
+                    if (typeof window.sbClearFormGuardBypass === 'function') {
+                        window.sbClearFormGuardBypass();
+                    }
+                });
+
+                if (typeof window.sbRegisterFormGuard === 'function') {
+                    window.sbRegisterFormGuard({
+                        key: 'daily_report',
+                        label: 'Laporan Harian',
+                        isDirty: () => this.hasChanges,
+                        saveDraft: () => this.saveDraft(formEl),
+                        discardDraft: () => this.discardDraft(false),
+                    });
+                }
+            },
+            collectFormValues(formEl) {
+                const fields = {};
+                const elements = formEl.querySelectorAll('input, textarea, select');
+                elements.forEach((el) => {
+                    const name = el.getAttribute('name');
+                    if (!name || name === '_token' || el.type === 'file') return;
+
+                    if (el.type === 'checkbox') {
+                        if (!Array.isArray(fields[name])) {
+                            fields[name] = [];
+                        }
+                        if (el.checked) {
+                            fields[name].push(el.value || 'on');
+                        }
+                    } else if (el.type === 'radio') {
+                        if (el.checked) {
+                            fields[name] = el.value;
+                        }
+                    } else {
+                        fields[name] = el.value;
+                    }
+                });
+                return fields;
+            },
+            saveDraft(formEl) {
+                const targetForm = formEl || document.getElementById('dailyReportForm');
+                if (!targetForm) return;
+                const payload = {
+                    saved_at: Date.now(),
+                    uangKecil: Number(this.uangKecil) || 0,
+                    uangBesar: Number(this.uangBesar) || 0,
+                    transfer: Number(this.transfer) || 0,
+                    fields: this.collectFormValues(targetForm),
+                };
+                try {
+                    localStorage.setItem(draftKey, JSON.stringify(payload));
+                } catch (e) {}
+                this.hasChanges = false;
+            },
+            restoreDraft(formEl) {
+                let raw = null;
+                try {
+                    raw = localStorage.getItem(draftKey);
+                } catch (e) {
+                    raw = null;
+                }
+                if (!raw) return;
+
+                let parsed = null;
+                try {
+                    parsed = JSON.parse(raw);
+                } catch (e) {
+                    return;
+                }
+                if (!parsed || typeof parsed !== 'object' || !parsed.fields) return;
+
+                const fields = parsed.fields;
+                const elements = formEl.querySelectorAll('input, textarea, select');
+                elements.forEach((el) => {
+                    const name = el.getAttribute('name');
+                    if (!name || name === '_token' || el.type === 'file') return;
+                    if (!Object.prototype.hasOwnProperty.call(fields, name)) return;
+
+                    const val = fields[name];
+                    if (el.type === 'checkbox') {
+                        const arr = Array.isArray(val) ? val : [];
+                        el.checked = arr.includes(el.value || 'on');
+                    } else if (el.type === 'radio') {
+                        el.checked = el.value === val;
+                    } else {
+                        el.value = val ?? '';
+                    }
+                });
+
+                this.uangKecil = Number(parsed.uangKecil ?? fields.uang_kecil ?? 0) || 0;
+                this.uangBesar = Number(parsed.uangBesar ?? fields.uang_besar ?? 0) || 0;
+                this.transfer = Number(parsed.transfer ?? fields.transfer ?? 0) || 0;
+                this.restoredDraft = true;
+                this.hasChanges = true;
+            },
+            discardDraft(resetForm) {
+                try {
+                    localStorage.removeItem(draftKey);
+                } catch (e) {}
+                this.hasChanges = false;
+                this.restoredDraft = false;
+                if (resetForm) {
+                    const formEl = document.getElementById('dailyReportForm');
+                    if (formEl) {
+                        formEl.reset();
+                    }
+                    this.uangKecil = 0;
+                    this.uangBesar = 0;
+                    this.transfer = 0;
+                }
+            },
             get totalKasir() {
                 return (Number(this.uangKecil) || 0) + (Number(this.uangBesar) || 0) + (Number(this.transfer) || 0);
             },
@@ -315,6 +516,7 @@
                     this.uangKecil = Number(data.uang_kecil || 0);
                     this.uangBesar = Number(data.uang_besar || 0);
                     this.transfer = Number(data.transfer || 0);
+                    this.hasChanges = true;
                 } catch (e) {}
             }
         }

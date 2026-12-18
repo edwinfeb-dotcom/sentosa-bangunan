@@ -1761,7 +1761,7 @@ class SentosaAppTest extends TestCase
             route('reports.sales.export'),
             route('hr.payroll.export'),
             route('master.products.export'),
-            route('daily-reports.export'),
+            route('daily-reports.export', ['format' => 'xlsx']),
         ];
 
         foreach ($exportRoutes as $url) {
@@ -1964,7 +1964,11 @@ class SentosaAppTest extends TestCase
         $this->get(route('setting.targets.index'))->assertStatus(403);
         $this->get(route('setting.store.index'))->assertStatus(403);
         $this->get(route('setting.backup.index'))->assertStatus(403);
-        $this->get(route('setting.access.index'))->assertStatus(403);
+        $this->get(route('setting.access.index'))
+            ->assertStatus(200)
+            ->assertSee('Batas Super Admin')
+            ->assertDontSee($owner->email)
+            ->assertDontSee($kepalaToko->email);
         $this->post(route('inventory.invoices.store'), [])->assertStatus(403);
 
         // 5. Hapus akun pembeli uji lewat menu User Pembeli Online
@@ -2769,5 +2773,1171 @@ class SentosaAppTest extends TestCase
             'role' => 'kasir',
         ])->assertSessionHas('error');
         $this->assertSame('owner', $owner->fresh()->role);
+    }
+
+    public function test_all_menus_and_routes_render_cleanly_with_timber_pine_theme(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kasir = $this->createStaffUser('kasir');
+        $gudang = $this->createStaffUser('gudang');
+        $driver = $this->createStaffUser('driver');
+        $karyawan = $this->createStaffUser('karyawan');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $pelanggan = $this->createStaffUser('pelanggan');
+
+        // 1. Public & Auth routes
+        foreach (['login', 'customer.login', 'customer.register', 'catalog.index', 'catalog.checkout', 'catalog.track'] as $routeName) {
+            $res = $this->get(route($routeName));
+            $res->assertStatus(200);
+            $this->assertStringNotContainsString('— Sentosa Bangunan', $res->getContent());
+        }
+
+        $this->actingAs($pelanggan)->get(route('catalog.account'))->assertStatus(200);
+
+        // 2. All Owner ERP menu routes (every link in sidebar)
+        $ownerRoutes = [
+            'dashboard',
+            'setting.targets.index',
+            'daily-reports.index',
+            'daily-reports.create',
+            'reports.sales.index',
+            'pos.session.index',
+            'public-orders.index',
+            'catalog.qr',
+            'master.online-users.index',
+            'master.categories.index',
+            'master.categories.create',
+            'master.products.index',
+            'master.products.create',
+            'master.products.barcode',
+            'master.suppliers.index',
+            'master.suppliers.create',
+            'master.customers.index',
+            'master.customers.create',
+            'inventory.po.index',
+            'inventory.po.create',
+            'inventory.invoices.index',
+            'inventory.returns.index',
+            'inventory.returns.create',
+            'inventory.stock.index',
+            'finance.wallets.index',
+            'finance.cash-ledger.index',
+            'finance.cash-ledger.create',
+            'finance.cash-flow.index',
+            'hr.attendance.index',
+            'hr.attendance.qr-kiosk',
+            'hr.employees.index',
+            'hr.employees.create',
+            'hr.payroll.index',
+            'fleet.vehicles.index',
+            'fleet.vehicles.create',
+            'fleet.jobs.index',
+            'fleet.jobs.create',
+            'fleet.assets.index',
+            'fleet.assets.create',
+            'project.projects.index',
+            'project.projects.create',
+            'setting.store.index',
+            'setting.checklists.index',
+            'setting.access.index',
+            'setting.backup.index',
+            'profile.password',
+        ];
+
+        $this->actingAs($owner);
+        foreach ($ownerRoutes as $routeName) {
+            $res = $this->get(route($routeName));
+            $res->assertStatus(200);
+            $this->assertStringNotContainsString('— Sentosa Bangunan', $res->getContent());
+        }
+
+        // Open POS session & verify POS desktop/fullscreen views
+        CashSession::create([
+            'user_id' => $owner->id,
+            'start_time' => now(),
+            'opening_balance' => 100000,
+            'status' => 'open',
+        ]);
+        $this->get(route('pos.index', ['fullscreen' => 0]))
+            ->assertStatus(200)
+            ->assertSee('Metode Bayar (Klik Cepat)')
+            ->assertSee('posCustomerSearch')
+            ->assertSee('handleGlobalScannerKey')
+            ->assertSee('fetchServerProducts')
+            ->assertSee('focusPaidInput()');
+        $this->getJson(route('pos.products.search', ['q' => '', 'limit' => 5]))
+            ->assertOk()
+            ->assertJsonStructure(['products', 'has_more']);
+        $this->get(route('pos.index', ['fullscreen' => 1]))->assertStatus(200);
+        $this->get(route('master.products.barcode'))
+            ->assertStatus(200)
+            ->assertSee('Format Label Stiker')
+            ->assertSee('QR Code Kotak');
+        $this->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Pencarian Cepat Menu')
+            ->assertSee('sidebar-group-btn');
+        $this->get(route('public-orders.index'))->assertStatus(200)->assertSee('sb-responsive-table');
+        $this->get(route('inventory.invoices.index'))->assertStatus(200)->assertSee('sb-responsive-table');
+        $this->get(route('fleet.jobs.index'))->assertStatus(200)->assertSee('sb-responsive-table');
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertSee('Detail Produk')
+            ->assertSee('addFromDetail()');
+
+        // 3. Role-specific dashboards & primary menu workspaces
+        $this->actingAs($kasir)->get(route('dashboard'))->assertStatus(200);
+        $this->get(route('pos.session.index'))->assertStatus(200);
+        $this->get(route('finance.cash-ledger.index'))->assertStatus(200);
+
+        $this->actingAs($gudang)->get(route('dashboard'))->assertStatus(200);
+        $this->get(route('inventory.stock.index'))->assertStatus(200);
+        $this->get(route('master.products.index'))->assertStatus(200);
+
+        $this->actingAs($driver)->get(route('dashboard'))->assertStatus(200);
+        $this->get(route('fleet.jobs.index'))->assertStatus(200);
+        $this->get(route('fleet.vehicles.index'))->assertStatus(200);
+
+        $this->actingAs($karyawan)->get(route('hr.attendance.index'))->assertStatus(200);
+        $this->get(route('daily-reports.index'))->assertStatus(200);
+
+        $this->actingAs($superAdmin)->get(route('dashboard'))->assertStatus(200);
+
+        // 4. Built Vite CSS carries Opsi 4 Concrete Monochrome & Burnt Copper palette tokens
+        $cssFiles = glob(public_path('build/assets/app-*.css')) ?: [];
+        $this->assertNotEmpty($cssFiles, 'Compiled Vite CSS asset harus tersedia.');
+        $cssContent = collect($cssFiles)->map(fn ($path) => file_get_contents($path) ?: '')->implode("\n");
+        $this->assertStringContainsString('#c2410c', $cssContent);
+        $this->assertStringContainsString('#eaecef', $cssContent);
+        $this->assertStringContainsString('#18181b', $cssContent);
+    }
+
+    public function test_owner_requested_features_denomination_segments_dashboard_tabs_and_catalog_cta(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $superAdmin = $this->createStaffUser('super_admin');
+
+        $setting = \App\Models\StoreSetting::current();
+        $setting->update(['store_phone' => '081234567890']);
+
+        // 1. Customer segments Tukang & Korporate
+        $this->actingAs($owner);
+        $this->post(route('master.customers.store'), [
+            'name' => 'Pak Jaya Tukang',
+            'type' => 'tukang',
+            'phone' => '081122334455',
+            'is_active' => '1',
+        ])->assertRedirect(route('master.customers.index'));
+
+        $this->post(route('master.customers.store'), [
+            'name' => 'PT Karya Beton',
+            'type' => 'korporate',
+            'phone' => '081998877665',
+            'is_active' => '1',
+        ])->assertRedirect(route('master.customers.index'));
+
+        $this->get(route('master.customers.index', ['type' => 'tukang']))
+            ->assertStatus(200)
+            ->assertSee('Pak Jaya Tukang')
+            ->assertSee('Navigasi Cepat Pelanggan')
+            ->assertSee('sb-responsive-table');
+
+        $this->get(route('project.projects.index'))
+            ->assertStatus(200)
+            ->assertSee('Data Pelanggan')
+            ->assertSee('Proyek &amp; Material', false);
+
+        // 2. Dashboard tabs, Donut Arus Kas, Rekap Harian & quick inventory tabs
+        $this->get(route('dashboard', ['tab' => 'keuangan']))
+            ->assertStatus(200)
+            ->assertSee('Margin Kotor')
+            ->assertSee('Rekapitulasi Arus Kas')
+            ->assertSee('Rekap Harian (7 Hari Terakhir)')
+            ->assertSee('Operasional &amp; SDM', false)
+            ->assertSee('Persediaan &amp; Reorder', false);
+
+        $this->get(route('master.products.index'))
+            ->assertStatus(200)
+            ->assertSee('Navigasi Cepat Gudang');
+
+        // SuperAdmin stays excluded from financial tab metrics
+        $this->actingAs($superAdmin)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertDontSee('Margin Kotor')
+            ->assertDontSee('Rekapitulasi Arus Kas');
+
+        // 3. Cashier denomination calculator on Buka & Tutup Kasir
+        $this->actingAs($owner);
+        $this->get(route('pos.session.index'))
+            ->assertStatus(200)
+            ->assertSee('Hitung Pecahan Uang Laci')
+            ->assertSee('sb-denom-change');
+
+        CashSession::create([
+            'user_id' => $owner->id,
+            'start_time' => now(),
+            'opening_balance' => 250000,
+            'status' => 'open',
+        ]);
+        $this->get(route('pos.index', ['fullscreen' => 0]))
+            ->assertStatus(200)
+            ->assertSee('Kalkulator Pecahan Fisik')
+            ->assertSee('Pas / Sesuai');
+
+        // 4. Public catalog steps & WhatsApp sales CTA
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertSee('Cara Pemesanan Online di')
+            ->assertSee('Butuh Penawaran Proyek, Tukang, atau Partai Besar?')
+            ->assertSee('https://wa.me/6281234567890?text=');
+    }
+
+    public function test_six_parity_modules_work_end_to_end_with_financial_and_role_safety(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kasir = $this->createStaffUser('kasir');
+        $superAdmin = $this->createStaffUser('super_admin');
+
+        $wallet = Wallet::create([
+            'name' => 'Laci Parity Test',
+            'type' => 'cash',
+            'initial_balance' => 1000000,
+            'is_active' => true,
+        ]);
+
+        // 1. Master Satuan CRUD + usage guard
+        $this->actingAs($owner)->get(route('master.units.index'))->assertStatus(200)->assertSee('Sak');
+        $this->post(route('master.units.store'), [
+            'name' => 'Ikat Parity',
+            'symbol' => 'ikt',
+            'is_active' => '1',
+        ])->assertRedirect();
+        $unit = \App\Models\Unit::where('name', 'Ikat Parity')->firstOrFail();
+        $this->put(route('master.units.update', $unit->id), [
+            'name' => 'Ikat Parity Updated',
+            'symbol' => 'iktu',
+            'is_active' => '1',
+        ])->assertRedirect();
+        $this->delete(route('master.units.destroy', $unit->id))->assertRedirect();
+        $this->assertDatabaseMissing('units', ['id' => $unit->id]);
+
+        // 2. Permintaan Pelanggan
+        $this->post(route('master.customer-requests.store'), [
+            'customer_name' => 'Pak Hendro',
+            'phone' => '08123450000',
+            'item_name' => 'Besi H-Beam 200',
+            'qty' => 4,
+            'unit' => 'Batang',
+            'estimated_budget' => 5000000,
+        ])->assertRedirect();
+        $req = \App\Models\CustomerRequest::where('item_name', 'Besi H-Beam 200')->firstOrFail();
+        $this->post(route('master.customer-requests.status', $req->id), ['status' => 'ordered'])->assertRedirect();
+        $this->assertSame('ordered', $req->fresh()->status);
+
+        // 3. JIT / Titip Beli deducts wallet cleanly inside DB transaction
+        $this->post(route('inventory.jit.store'), [
+            'item_name' => 'Kunci Inggris Khusus',
+            'supplier_name' => 'Toko Sebelah',
+            'qty' => 2,
+            'unit' => 'Pcs',
+            'unit_price' => 125000,
+            'wallet_id' => $wallet->id,
+            'purchase_date' => now()->toDateString(),
+            'status' => 'purchased',
+        ])->assertRedirect();
+        $this->assertEquals(750000.0, (float) $wallet->fresh()->current_balance);
+
+        // 4. Layanan Agen Bank logs admin fee to CashLedger + blocks SuperAdmin
+        $this->actingAs($superAdmin)->get(route('finance.agent-transactions.index'))->assertStatus(403);
+        $this->actingAs($kasir)->get(route('finance.agent-transactions.index'))->assertStatus(200);
+        $this->post(route('finance.agent-transactions.store'), [
+            'provider' => 'BRILink',
+            'service_type' => 'tarik_tunai',
+            'customer_name' => 'Ibu Ani',
+            'wallet_id' => $wallet->id,
+            'principal_amount' => 500000,
+            'admin_fee' => 10000,
+            'transaction_date' => now()->toDateString(),
+        ])->assertRedirect();
+        $this->assertEquals(760000.0, (float) $wallet->fresh()->current_balance);
+
+        // 5. List Barang Manual POS preset + POS checkout with manual item (no stock deduction) + HTML/ESC-POS receipt
+        $this->post(route('pos.manual-products.store'), [
+            'name' => 'Jasa Potong Kayu',
+            'unit' => 'Jasa',
+            'default_price' => 25000,
+            'is_active' => '1',
+        ])->assertRedirect();
+        $this->get(route('pos.manual-products.index'))->assertStatus(200)->assertSee('Jasa Potong Kayu');
+
+        CashSession::create([
+            'user_id' => $kasir->id,
+            'start_time' => now(),
+            'opening_balance' => 100000,
+            'status' => 'open',
+        ]);
+        $posRes = $this->postJson(route('pos.store'), [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [[
+                'is_manual' => true,
+                'manual_name' => 'Pasir Lepas Angkong',
+                'manual_price' => 35000,
+                'unit_label' => 'Angkong',
+                'qty' => 2,
+            ]],
+            'payment_method' => 'cash',
+            'wallet_id' => $wallet->id,
+            'paid_amount' => 100000,
+        ]);
+        $posRes->assertStatus(200)->assertJson(['status' => 'success']);
+        $sale = \App\Models\Sale::latest('id')->firstOrFail();
+        $this->get(route('pos.receipt', $sale->id))->assertStatus(200)->assertSee('Pasir Lepas Angkong');
+        $this->get(route('pos.receipt.escpos', $sale->id))->assertStatus(200)->assertSee('Pasir Lepas Angkong');
+
+        // 6. Checklist Rutin Aset updates Asset condition
+        $this->actingAs($owner);
+        $asset = \App\Models\Asset::create([
+            'code' => 'AST-CHK-1',
+            'name' => 'Forklift Gudang',
+            'category' => 'Alat Berat',
+            'purchase_date' => now()->subYear(),
+            'purchase_price' => 150000000,
+            'useful_life_years' => 10,
+            'residual_value' => 10000000,
+            'condition' => 'baik',
+        ]);
+        $this->post(route('fleet.assets.checklists.store'), [
+            'asset_id' => $asset->id,
+            'check_date' => now()->toDateString(),
+            'condition_result' => 'perlu_perbaikan',
+            'notes' => 'Perlu servis rem',
+        ])->assertRedirect();
+        $this->assertSame('perlu_perbaikan', $asset->fresh()->condition);
+
+        // 7. Kasbon & Pinjaman Tukang Proyek deducts & repays wallet accurately
+        $project = Project::create([
+            'name' => 'Proyek Ruko Test Kasbon',
+            'budget' => 10000000,
+            'start_date' => now(),
+            'status' => 'active',
+            'is_active' => true,
+        ]);
+        $this->post(route('project.projects.loans.store', $project->id), [
+            'worker_name' => 'Mandor Budi',
+            'loan_date' => now()->toDateString(),
+            'amount' => 200000,
+            'wallet_id' => $wallet->id,
+        ])->assertRedirect();
+        $loan = \App\Models\ProjectLoan::where('worker_name', 'Mandor Budi')->firstOrFail();
+        $this->assertEquals(630000.0, (float) $wallet->fresh()->current_balance);
+
+        $this->post(route('project.projects.loans.pay', $loan->id), [
+            'amount' => 200000,
+            'payment_date' => now()->toDateString(),
+            'wallet_id' => $wallet->id,
+        ])->assertRedirect();
+        $this->assertSame('paid', $loan->fresh()->status);
+        $this->assertEquals(830000.0, (float) $wallet->fresh()->current_balance);
+
+        // 8. POS default grid shows Top 10 Terlaris max, while searching finds items outside Top 10
+        $catTop = Category::create(['name' => 'Cat Top 10 Test', 'is_active' => true]);
+        $extraProducts = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $p = Product::create([
+                'category_id' => $catTop->id,
+                'name' => sprintf('Z-Item TopTest %02d', $i),
+                'barcode' => 'TOP-' . str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'unit' => 'Pcs',
+                'purchase_price' => 1000,
+                'selling_price' => 2000,
+                'stock_minimum' => 1,
+                'is_active' => true,
+            ]);
+            StockLedger::create([
+                'product_id' => $p->id,
+                'user_id' => $kasir->id,
+                'type' => 'in',
+                'qty' => 100,
+                'stock_before' => 0,
+                'stock_after' => 100,
+                'reference_type' => 'manual_form',
+                'reference_id' => $p->id,
+                'description' => 'Initial',
+            ]);
+            $extraProducts[$i] = $p;
+        }
+        $topSale = \App\Models\Sale::create([
+            'invoice_number' => 'INV-TOP10-TEST',
+            'idempotency_key' => (string) Str::uuid(),
+            'cash_session_id' => CashSession::where('user_id', $kasir->id)->value('id'),
+            'user_id' => $kasir->id,
+            'total_amount' => 50000,
+            'discount_amount' => 0,
+            'status' => 'completed',
+        ]);
+        \App\Models\SaleItem::create([
+            'sale_id' => $topSale->id,
+            'product_id' => $extraProducts[12]->id,
+            'qty' => 25,
+            'unit_label' => 'Pcs',
+            'price_snapshot' => 2000,
+            'subtotal' => 50000,
+        ]);
+
+        $this->actingAs($kasir)->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('Top 10 Penjualan Terbanyak')
+            ->assertSee('Z-Item TopTest 12');
+
+        $defaultSearchRes = $this->getJson(route('pos.products.search', ['q' => '']))->assertOk();
+        $this->assertLessThanOrEqual(10, count($defaultSearchRes->json('products')));
+        $this->assertFalse($defaultSearchRes->json('has_more'));
+        $this->assertSame($extraProducts[12]->id, $defaultSearchRes->json('products.0.id'));
+
+        $this->getJson(route('pos.products.search', ['q' => 'Z-Item TopTest 11']))
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Z-Item TopTest 11']);
+
+        // 9. Owner 10-pillar sidebar structure & hub quick tabs
+        $this->actingAs($owner)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('1. Dashboard')
+            ->assertSee('2. Laporan Harian')
+            ->assertSee('3. Verifikasi Harian')
+            ->assertSee('4. Management')
+            ->assertSee('5. Gaji &amp; Slip', false)
+            ->assertSee('6. Barang &amp; Supplier', false)
+            ->assertSee('7. POS / Kasir')
+            ->assertSee('8. Pelanggan &amp; Project', false)
+            ->assertSee('9. Armada &amp; Aset', false)
+            ->assertSee('10. Pusat Kendali');
+
+        $this->get(route('hr.employees.index'))
+            ->assertStatus(200)
+            ->assertSee('Navigasi Cepat Management');
+        $this->get(route('fleet.vehicles.index'))
+            ->assertStatus(200)
+            ->assertSee('Navigasi Cepat Armada');
+        $this->get(route('reports.sales.index'))
+            ->assertStatus(200)
+            ->assertSee('Navigasi Cepat Pusat Kendali');
+
+        // 10. Official handwritten Nota receipt + walk-in Tuan/Toko name + bundled Kalam font
+        $notaCheckout = $this->actingAs($kasir)->postJson(route('pos.store'), [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [[
+                'is_manual' => true,
+                'manual_name' => 'Semen Gresik 50kg (Nota Test)',
+                'manual_price' => 68000,
+                'unit_label' => 'Sak',
+                'qty' => 3,
+            ]],
+            'customer_name' => 'Bapak H. Ahmad',
+            'payment_method' => 'cash',
+            'wallet_id' => $wallet->id,
+            'paid_amount' => 250000,
+        ])->assertStatus(200);
+        $notaSale = \App\Models\Sale::where('customer_name', 'Bapak H. Ahmad')->firstOrFail();
+        $this->get(route('pos.receipt', $notaSale->id))
+            ->assertStatus(200)
+            ->assertSee('sb-nota-sheet')
+            ->assertSee('sb-handwriting')
+            ->assertSee('Bapak H. Ahmad')
+            ->assertSee('Semen Gresik 50kg (Nota Test)')
+            ->assertSee('BARANG - BARANG YANG SUDAH');
+
+        $cssFilesAfterNota = glob(public_path('build/assets/app-*.css')) ?: [];
+        $cssText = collect($cssFilesAfterNota)->map(fn ($path) => file_get_contents($path) ?: '')->implode("\n");
+        $this->assertStringContainsString('Kalam', $cssText);
+
+        // 11. Two high-contrast themes (Mode Terang & Mode Gelap) across app, POS kiosk, catalog & login
+        $this->assertTrue(str_contains($cssText, 'data-theme=dark') || str_contains($cssText, 'data-theme="dark"'));
+        $this->assertTrue(str_contains($cssText, '#09090b') && str_contains($cssText, '#eaecef'));
+
+        $this->actingAs($owner)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('data-sb-theme-btn="light"', false)
+            ->assertSee('data-sb-theme-btn="dark"', false)
+            ->assertSee('sbApplyTheme', false);
+
+        $this->actingAs($kasir)->get(route('pos.index', ['fullscreen' => 1]))
+            ->assertStatus(200)
+            ->assertSee('data-sb-theme-btn="light"', false)
+            ->assertSee('data-sb-theme-btn="dark"', false);
+
+        auth()->logout();
+        $this->get(route('login'))
+            ->assertStatus(200)
+            ->assertSee('data-sb-theme-btn="light"', false)
+            ->assertSee('data-sb-theme-btn="dark"', false);
+
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertSee('data-sb-theme-btn="light"', false)
+            ->assertSee('data-sb-theme-btn="dark"', false)
+            ->assertSee('TOKO RESMI')
+            ->assertSee('Jelajahi Katalog')
+            ->assertSee('Kategori Material Bangunan')
+            ->assertSee('Stok Tersedia');
+
+        // 12. Owner prototype parity: K1/K2/Modal(-1)/Persepuluhan 10%, Retase, Carry-Over, Barcode Margin Code,
+        //     POS Project Sub-Activity Sync + Delivery Status, Auto Reorder -> PO, Agent Customer Proof, & Period Lock
+        \App\Models\ChecklistTemplate::create([
+            'section' => 'piket',
+            'title' => 'Lap Etalase Keramik',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $yesterdayReport = \App\Models\DailyReport::create([
+            'user_id' => $kasir->id,
+            'date' => now()->subDay()->toDateString(),
+            'verification_code' => 'PREV1234',
+            'report_data' => [
+                'submitted_role' => 'kasir',
+                'checked_items' => [],
+            ],
+        ]);
+
+        $this->actingAs($owner)->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('Retase Pasir / Batu');
+
+        $this->actingAs($kasir)->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('Tugas Terbawa')
+            ->assertSee('Lap Etalase Keramik')
+            ->assertSee('K1 (Rp)');
+
+        $this->post(route('daily-reports.store'), [
+            'date' => date('Y-m-d'),
+            'uang_kecil' => 300000,
+            'uang_besar' => 2500000,
+            'transfer' => 750000,
+            'k1_amount' => 120000,
+            'k2_amount' => 80000,
+            'modal_minus_one' => 450000,
+            'operasional_amount' => 95000,
+            'tarik_tunai_agen' => 500000,
+            'carry_over_petty_cash' => '1',
+            'retase_pasir_batu' => 4,
+            'piket' => 'Etalase bersih',
+            'ceklis_sore' => 'Lampu & kunci beres',
+        ])->assertRedirect(route('daily-reports.index'));
+
+        $todayReport = \App\Models\DailyReport::whereDate('date', date('Y-m-d'))->latest('id')->firstOrFail();
+        $this->assertEquals(120000.0, (float) ($todayReport->report_data['laporan_kasir']['k1_amount'] ?? 0));
+        $this->assertEquals(4.0, (float) ($todayReport->report_data['retase_pasir_batu'] ?? 0));
+
+        // 6-digit daily edit authorization enforcement
+        $this->put(route('daily-reports.update', $todayReport->id), [
+            'k1_amount' => 150000,
+            'edit_auth_code' => '000000',
+        ])->assertSessionHas('error');
+
+        $validAuthCode = \App\Models\DailyReport::dailyEditAuthCode(date('Y-m-d'));
+        $this->put(route('daily-reports.update', $todayReport->id), [
+            'k1_amount' => 150000,
+            'edit_auth_code' => $validAuthCode,
+        ])->assertSessionHas('success');
+        $todayReport->refresh();
+        $this->assertEquals(150000.0, (float) ($todayReport->report_data['laporan_kasir']['k1_amount'] ?? 0));
+
+        // Dashboard displays K1/K2/Persepuluhan & Auto-Reorder recommendations
+        $parityCat = \App\Models\Category::firstOrCreate(['name' => 'Cat & Finishing'], ['description' => 'Kategori paritas', 'is_active' => true]);
+        $lowProd = Product::create([
+            'category_id' => $parityCat->id,
+            'name' => 'Cat Dasar Low Stock Reorder',
+            'unit' => 'Kaleng',
+            'purchase_price' => 40000,
+            'selling_price' => 55000,
+            'margin_code' => 'IJ/ND',
+            'stock_minimum' => 20,
+            'is_active' => true,
+        ]);
+        \App\Models\StockLedger::create([
+            'product_id' => $lowProd->id,
+            'user_id' => $owner->id,
+            'type' => 'in',
+            'qty' => 25,
+            'stock_before' => 0,
+            'stock_after' => 25,
+            'description' => 'Stok awal uji reorder',
+        ]);
+
+        // Project + POS automatic sync with sub-activity & delivery status (also drives 30d reorder velocity)
+        $parityProject = \App\Models\Project::create([
+            'name' => 'PROYEK PARITAS OWNER',
+            'budget' => 50000000,
+            'start_date' => date('Y-m-d'),
+            'status' => 'active',
+            'is_active' => true,
+        ]);
+
+        $projectSaleRes = $this->actingAs($kasir)->postJson(route('pos.store'), [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [[
+                'product_id' => $lowProd->id,
+                'qty' => 22,
+                'unit_type' => 'primary',
+            ]],
+            'project_id' => $parityProject->id,
+            'project_sub_activity' => 'PONDASI',
+            'delivery_status' => 'titip_semua',
+            'payment_method' => 'cash',
+            'wallet_id' => $wallet->id,
+            'paid_amount' => 1250000,
+        ])->assertStatus(200);
+
+        $this->actingAs($owner)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Persepuluhan (10%)')
+            ->assertSee('Rekomendasi Pembelian Otomatis')
+            ->assertSee('Cat Dasar Low Stock Reorder');
+
+        $this->get(route('master.products.barcode'))
+            ->assertStatus(200)
+            ->assertSee('data-margin-code="IJ/ND"', false)
+            ->assertSee('Tampilkan Kode Modal/Supplier');
+
+        $projectSale = \App\Models\Sale::where('project_id', $parityProject->id)->latest('id')->firstOrFail();
+        $this->assertSame('titip_semua', $projectSale->delivery_status);
+        $this->assertDatabaseHas('project_materials', [
+            'project_id' => $parityProject->id,
+            'product_id' => $lowProd->id,
+            'sub_activity' => 'PONDASI',
+            'qty' => 22,
+        ]);
+
+        $this->get(route('pos.receipt', $projectSale->id))
+            ->assertStatus(200)
+            ->assertSee('Serah: Titip Semua')
+            ->assertSee('PROYEK PARITAS OWNER');
+
+        $this->actingAs($owner)->get(route('project.projects.show', $parityProject->id))
+            ->assertStatus(200)
+            ->assertSee('Ringkasan Realisasi Per Sub-Kegiatan')
+            ->assertSee('PONDASI');
+
+        // Agent transaction proof without internal fee
+        $this->actingAs($kasir)->get(route('finance.agent-transactions.index'))
+            ->assertStatus(200)
+            ->assertSee('Bukti Transaksi Nasabah')
+            ->assertSee('Margin internal tidak ditampilkan');
+
+        // Period Lock blocks POS checkout & daily report while locked, then unlocks cleanly
+        $this->actingAs($owner)->post(route('setting.period-locks.store'), [
+            'lock_type' => 'daily',
+            'lock_date' => date('Y-m-d'),
+            'reason' => 'Audit Harian Selesai',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($kasir)->postJson(route('pos.store'), [
+            'idempotency_key' => (string) Str::uuid(),
+            'items' => [[
+                'is_manual' => true,
+                'manual_name' => 'Pasir 1 Ret',
+                'manual_price' => 350000,
+                'unit_label' => 'Ret',
+                'qty' => 1,
+            ]],
+            'payment_method' => 'cash',
+            'wallet_id' => $wallet->id,
+            'paid_amount' => 350000,
+        ])->assertStatus(422)
+          ->assertJsonFragment(['status' => 'error']);
+
+        $createdLock = \App\Models\PeriodLock::whereDate('lock_date', date('Y-m-d'))->latest('id')->firstOrFail();
+        $this->actingAs($owner)->post(route('setting.period-locks.toggle', $createdLock->id))
+            ->assertSessionHas('success');
+        $this->assertFalse($createdLock->fresh()->is_locked);
+    }
+
+    public function test_owner_xlsm_workbook_export_preserves_vba_and_populates_live_data(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kasir = $this->createStaffUser('kasir');
+        $year = (int) now('Asia/Pontianak')->year;
+
+        \App\Models\DailyReport::create([
+            'user_id' => $kasir->id,
+            'date' => "{$year}-03-14",
+            'verification_code' => 'XLSMTEST',
+            'status' => 'verified',
+            'report_data' => [
+                'submitted_role' => 'kasir',
+                'piket' => 'Sapu rak cat',
+                'ceklis_sore' => 'Kunci pintu gudang',
+                'laporan_kasir' => [
+                    'uang_kecil' => 250000,
+                    'uang_besar' => 4500000,
+                    'transfer' => 1250000,
+                    'total_kasir' => 6000000,
+                    'modal_minus_one' => 800000,
+                    'operasional_amount' => 125000,
+                    'tarik_tunai_agen' => 300000,
+                ],
+            ],
+            'verified_by' => $owner->id,
+            'verified_at' => now(),
+        ]);
+
+        CashLedger::create([
+            'user_id' => $owner->id,
+            'type' => 'out',
+            'category' => 'operasional',
+            'amount' => 125000,
+            'description' => 'Biaya Listrik XLSM Test',
+            'date' => "{$year}-03-14",
+        ]);
+
+        \App\Models\Attendance::create([
+            'user_id' => $kasir->id,
+            'status' => 'hadir',
+            'date' => "{$year}-03-14",
+            'clock_in' => '07:15:00',
+            'clock_out' => '17:30:00',
+            'check_in_method' => 'manual',
+            'hok' => 1.0,
+            'overtime_hours' => 0,
+            'overtime_pay' => 0,
+        ]);
+
+        // Kasir tetap ditolak
+        $this->actingAs($kasir)->get(route('daily-reports.export'))->assertStatus(403);
+
+        // Owner mengunduh Excel template .xlsm dari Laporan Harian dan Backup Center
+        foreach ([route('daily-reports.export', ['year' => $year]), route('setting.backup.export-reports', ['year' => $year])] as $url) {
+            $res = $this->actingAs($owner)->get($url);
+            $res->assertStatus(200);
+            $disp = (string) $res->headers->get('content-disposition');
+            $this->assertStringContainsString("laporan_harian_{$year}_vba.xlsm", strtolower($disp));
+
+            $file = $res->getFile();
+            $pkg = \App\Services\Spreadsheet\PureZipPackage::fromFile($file->getPathname(), true);
+
+            $this->assertTrue($pkg->has('xl/vbaProject.bin'), 'Macro VBA xl/vbaProject.bin harus tetap terbawa');
+            $this->assertGreaterThan(100000, strlen($pkg->get('xl/vbaProject.bin') ?? ''));
+            $this->assertFalse($pkg->has('xl/calcChain.xml'));
+
+            $wbXml = $pkg->get('xl/workbook.xml') ?? '';
+            $this->assertStringContainsString('fullCalcOnLoad="1"', $wbXml);
+            foreach (['DASHBOARD', 'MANAGEMENT', '1', '3', '12', '13'] as $sheetName) {
+                $this->assertStringContainsString('name="' . $sheetName . '"', $wbXml);
+            }
+
+            $sharedXml = $pkg->get('xl/sharedStrings.xml') ?? '';
+            $this->assertStringContainsString('Biaya Listrik XLSM Test', $sharedXml);
+            $this->assertStringContainsString('PIKET: Sapu rak cat', $sharedXml);
+
+            // Sheet '3' (Maret -> sheet6.xml): row 118 = hari ke-14 (104 + 14) berisi data laporan kasir & tanggal serial
+            $marchXml = $pkg->get('xl/worksheets/sheet6.xml') ?? '';
+            $this->assertStringContainsString('E118', $marchXml);
+            $this->assertStringContainsString('<v>250000</v>', $marchXml);
+            $this->assertStringContainsString('<v>4500000</v>', $marchXml);
+            $this->assertStringContainsString('<v>1250000</v>', $marchXml);
+            @unlink($file->getPathname());
+        }
+    }
+
+    public function test_super_admin_and_owner_granular_menu_access_with_strict_boundaries(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $kepalaToko = $this->createStaffUser('admin');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $kasir = $this->createStaffUser('kasir');
+        $karyawan = $this->createStaffUser('karyawan');
+
+        // 1. Super Admin bisa membuka Akses & Sandi dan hanya melihat menu operasional + staf operasional
+        $this->actingAs($superAdmin)
+            ->get(route('setting.access.index'))
+            ->assertStatus(200)
+            ->assertSee($kasir->name)
+            ->assertSee($karyawan->name)
+            ->assertDontSee($owner->email)
+            ->assertDontSee($kepalaToko->email)
+            ->assertDontSee('Menu Sensitif Keuangan');
+
+        // 2. Super Admin DILARANG membuat akun Owner/Kepala Toko/Super Admin atau menyentuh akun Owner
+        $this->post(route('setting.access.store'), [
+            'name' => 'Ilegal Owner',
+            'email' => 'ilegal_owner_' . Str::random(5) . '@sentosa.test',
+            'role' => 'owner',
+            'password' => 'secret123',
+        ])->assertStatus(403);
+
+        $this->put(route('setting.access.update', $owner->id), [
+            'role' => 'kasir',
+        ])->assertStatus(403);
+
+        $this->put(route('setting.access.menus', $owner->id), [
+            'menus' => ['attendance'],
+        ])->assertStatus(403);
+
+        $this->post(route('setting.access.toggle', $kepalaToko->id))
+            ->assertStatus(403);
+
+        // 3. Super Admin DILARANG memberikan menu sensitif (payroll, dompet, akses) ke staf manapun
+        $this->put(route('setting.access.menus', $kasir->id), [
+            'menus' => ['pos', 'payroll'],
+        ])->assertStatus(403);
+
+        $this->put(route('setting.access.menus', $kasir->id), [
+            'menus' => ['pos', 'finance_wallets'],
+        ])->assertStatus(403);
+
+        // 4. Super Admin mencabut akses POS & Inventory dari Kasir, hanya mengizinkan Laporan Harian & Absensi
+        $this->put(route('setting.access.menus', $kasir->id), [
+            'menus' => ['daily_reports', 'attendance'],
+        ])->assertRedirect(route('setting.access.index'))
+          ->assertSessionHas('success');
+
+        $this->assertSame(['daily_reports', 'attendance'], $kasir->fresh()->allowed_menus);
+
+        // Kasir tetap bisa buka Laporan Harian & Absensi, tapi sidebar dan rute POS/Stok terblokir 403
+        $this->actingAs($kasir->fresh())
+            ->get(route('daily-reports.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Kasir (POS)')
+            ->assertDontSee('Buka POS');
+        $this->get(route('hr.attendance.index'))->assertStatus(200);
+        $this->get(route('pos.session.index'))->assertStatus(403);
+        $this->get(route('inventory.po.index'))->assertStatus(403);
+
+        // 5. Super Admin memberi akses ekstra menu Produk ke Karyawan
+        $this->actingAs($superAdmin)
+            ->put(route('setting.access.menus', $karyawan->id), [
+                'menus' => ['daily_reports', 'attendance', 'products'],
+            ])->assertRedirect(route('setting.access.index'));
+
+        $this->actingAs($karyawan->fresh())
+            ->get(route('master.products.index'))
+            ->assertStatus(200)
+            ->assertSee('Master Barang (Produk)');
+        $this->get(route('hr.payroll.index'))->assertStatus(403);
+        $this->get(route('setting.access.index'))->assertStatus(403);
+
+        // 6. Reset ke Default Role mengembalikan izin standar Kasir
+        $this->actingAs($superAdmin)
+            ->put(route('setting.access.menus', $kasir->id), [
+                'reset_default' => '1',
+            ])->assertRedirect(route('setting.access.index'));
+
+        $this->assertNull($kasir->fresh()->allowed_menus);
+        $this->actingAs($kasir->fresh())->get(route('pos.session.index'))->assertStatus(200);
+
+        // 7. Owner tetap memiliki kendali penuh atas menu sensitif termasuk menugaskan Dompet/Kas secara eksplisit
+        $this->actingAs($owner)
+            ->get(route('setting.access.index'))
+            ->assertStatus(200)
+            ->assertSee('Menu Sensitif Keuangan');
+    }
+
+    public function test_catalog_pagination_jump_shopee_mobile_grid_and_aligned_row_actions(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $cat = Category::create(['name' => 'Kat Jump Test', 'is_active' => true]);
+
+        // Buat 15 produk aktif (> 12 item per halaman) supaya pagination & input loncat halaman muncul
+        for ($i = 1; $i <= 15; $i++) {
+            Product::create([
+                'category_id' => $cat->id,
+                'name' => sprintf('Material Uji Hal %02d', $i),
+                'unit' => 'PCS',
+                'purchase_price' => 10000,
+                'selling_price' => 15000 + $i,
+                'stock_minimum' => 2,
+                'is_active' => true,
+            ]);
+        }
+
+        // Halaman 1 katalog: 2 kolom mobile Shopee-style + form Ke Hal. preserving filter category
+        $this->get(route('catalog.index', ['category' => $cat->id, 'sort' => 'name_asc']))
+            ->assertStatus(200)
+            ->assertSee('row-cols-2 row-cols-md-3 row-cols-lg-4')
+            ->assertSee('sb-catalog-title')
+            ->assertSee('sb-page-jump-form')
+            ->assertSee('Ke Hal.')
+            ->assertSee('name="category" value="' . $cat->id . '"', false)
+            ->assertSee('name="sort" value="name_asc"', false);
+
+        // Loncat langsung ke halaman 2 sambil menjaga filter category
+        $this->get(route('catalog.index', ['category' => $cat->id, 'sort' => 'name_asc', 'page' => 2]))
+            ->assertStatus(200)
+            ->assertSee('Material Uji Hal 13')
+            ->assertSee('value="2"', false);
+
+        // Halaman Akses & Sandi menggunakan sb-row-actions rapi horizontal di desktop
+        $this->actingAs($owner)
+            ->get(route('setting.access.index'))
+            ->assertStatus(200)
+            ->assertSee('sb-row-actions');
+    }
+
+    public function test_unsaved_form_guard_modal_and_draft_scripts_render_on_critical_forms(): void
+    {
+        $owner = $this->createStaffUser('owner');
+
+        // Laporan Harian (Create) menyertakan modal konfirmasi form belum selesai & script draft
+        $this->actingAs($owner)
+            ->get(route('daily-reports.create'))
+            ->assertStatus(200)
+            ->assertSee('id="sbUnsavedModal"', false)
+            ->assertSee('FORM BELUM SELESAI')
+            ->assertSee('Apakah ingin meninggalkan menu sebelum penyelesaian?')
+            ->assertSee('Tinggalkan form')
+            ->assertSee('Simpan form')
+            ->assertSee('sbNavigateWithDraftCheck', false)
+            ->assertSee('sbRegisterFormGuard', false)
+            ->assertSee('sb_draft_daily_report_' . $owner->id, false);
+
+        // Buka sesi kasir agar dapat masuk ke halaman POS
+        $this->actingAs($owner)
+            ->post(route('pos.session.open'), ['opening_balance' => 100000])
+            ->assertRedirect(route('pos.index'));
+
+        // Kasir POS normal & fullscreen menyertakan modal dan persistence draft POS
+        $this->actingAs($owner)
+            ->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('id="sbUnsavedModal"', false)
+            ->assertSee('Apakah ingin meninggalkan menu sebelum penyelesaian?')
+            ->assertSee('sbRegisterFormGuard', false)
+            ->assertSee('sb_draft_pos_' . $owner->id, false);
+
+        $this->actingAs($owner)
+            ->get(route('pos.index', ['fullscreen' => 1]))
+            ->assertStatus(200)
+            ->assertSee('exitPosToSystem', false)
+            ->assertSee('sbPromptUnsavedDraft', false)
+            ->assertSee('sb_draft_pos_' . $owner->id, false);
+    }
+
+    public function test_public_catalog_header_search_subnav_cart_and_in_stock_filter(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $cat = Category::create(['name' => 'Beton & Semen Uji', 'is_active' => true]);
+
+        $readyProduct = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Semen Ready Stok Uji',
+            'unit' => 'SAK',
+            'purchase_price' => 50000,
+            'selling_price' => 58500,
+            'stock_minimum' => 5,
+            'is_active' => true,
+        ]);
+        StockLedger::create([
+            'product_id' => $readyProduct->id,
+            'user_id' => $owner->id,
+            'type' => 'in',
+            'qty' => 25,
+            'stock_before' => 0,
+            'stock_after' => 25,
+            'description' => 'Stok awal test',
+        ]);
+
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Besi Kosong Stok Uji',
+            'unit' => 'BTG',
+            'purchase_price' => 70000,
+            'selling_price' => 82000,
+            'stock_minimum' => 2,
+            'is_active' => true,
+        ]);
+
+        // 1. Katalog utama memiliki header search bar, tombol Order/keranjang selalu tampil, sub-navbar kategori, & copy B2B
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertSee('id="navCategorySelect"', false)
+            ->assertSee('id="navSearchInput"', false)
+            ->assertSee('data-public-cart-badge', false)
+            ->assertSee('sb-open-cart', false)
+            ->assertSee('sb-cart-updated', false)
+            ->assertSee('Semua Kategori')
+            ->assertSee('Beton &amp; Semen Uji', false)
+            ->assertSee('#penawaran-proyek', false)
+            ->assertSee('Pickup, Engkel &amp; Dump Truck', false)
+            ->assertSee('id="filterInStock"', false)
+            ->assertSee('Semen Ready Stok Uji')
+            ->assertSee('Besi Kosong Stok Uji');
+
+        // 2. Filter in_stock=1 hanya menampilkan produk yang stoknya > 0
+        $this->get(route('catalog.index', ['in_stock' => 1]))
+            ->assertStatus(200)
+            ->assertSee('Semen Ready Stok Uji')
+            ->assertDontSee('Besi Kosong Stok Uji');
+
+        // 3. Halaman publik lain (Lacak Pesanan) tetap mewarisi header search & sub-navbar dengan aman
+        $this->get(route('catalog.track'))
+            ->assertStatus(200)
+            ->assertSee('id="navSearchInput"', false)
+            ->assertSee('Semua Kategori');
+    }
+
+    public function test_new_sidebar_shortcuts_and_tempo_tabs_render_by_role(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $superAdmin = $this->createStaffUser('super_admin');
+        $gudang = $this->createStaffUser('gudang');
+        $kasir = $this->createStaffUser('kasir');
+
+        // Owner melihat semua 3 pintasan baru + strip filter status Nota/Tempo
+        $this->actingAs($owner)
+            ->get(route('inventory.invoices.index', ['status' => 'unpaid']))
+            ->assertStatus(200)
+            ->assertSee('Cetak Barcode &amp; QR', false)
+            ->assertSee('Hutang Dagang (Tempo)')
+            ->assertSee('Riwayat Transaksi &amp; Struk', false)
+            ->assertSee('Kas Shift (Masuk/Keluar)')
+            ->assertSee('Belum Bayar (Tempo)');
+
+        // Super Admin melihat Cetak Barcode, Hutang Dagang, Riwayat Transaksi, tapi TIDAK melihat Kas Shift (finance)
+        $this->actingAs($superAdmin)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Cetak Barcode &amp; QR', false)
+            ->assertSee('Hutang Dagang (Tempo)')
+            ->assertSee('Riwayat Transaksi &amp; Struk', false)
+            ->assertDontSee('Kas Shift (Masuk/Keluar)');
+
+        // Gudang & Kasir melihat Cetak Barcode & Hutang Dagang (Tempo) di sidebar khusus masing-masing
+        $this->actingAs($gudang)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Cetak Barcode &amp; QR', false)
+            ->assertSee('Hutang Dagang (Tempo)');
+
+        $this->actingAs($kasir)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Cetak Barcode &amp; QR', false)
+            ->assertSee('Hutang Dagang (Tempo)');
+    }
+
+    public function test_owner_prototype_features_on_pos_dashboard_projects_and_payroll(): void
+    {
+        $owner = $this->createStaffUser('owner');
+
+        // 1. Dashboard: Quote banner, Formula Laba 2 tingkat & Deteksi Anomali
+        $this->actingAs($owner)
+            ->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Ketelitian mencatat stok, kas, dan nota setiap hari adalah pondasi bisnis yang sehat.')
+            ->assertSee('Kalkulasi Finansial &amp; Rincian Laba Internal', false)
+            ->assertSee('1. TOTAL OMZET PENJUALAN')
+            ->assertSee('2. TOTAL MARGIN JUAL (KOTOR)')
+            ->assertSee('3. MARGIN BERSIH SORE')
+            ->assertSee('Persepuluhan (10%)')
+            ->assertSee('Deteksi Anomali &amp; Kesehatan Operasional', false);
+
+        // 2. POS Kasir: Tab Laporan & Kas Kasir, Simpan Bill (Hold Bill) & Tujuan Nota
+        $this->actingAs($owner)
+            ->post(route('pos.session.open'), ['opening_balance' => 150000])
+            ->assertRedirect(route('pos.index'));
+
+        $this->actingAs($owner)
+            ->get(route('pos.index'))
+            ->assertStatus(200)
+            ->assertSee('Transaksi Kasir')
+            ->assertSee('Laporan &amp; Kas Kasir', false)
+            ->assertSee('Bill Tersimpan')
+            ->assertSee('Simpan Bill')
+            ->assertSee('Tujuan Nota')
+            ->assertSee('holdCurrentBill', false)
+            ->assertSee('ARUS UANG SESI AKTIF')
+            ->assertSee('Mutasi Kasir Sesi Ini')
+            ->assertSee('Struk Penjualan Sesi Ini');
+
+        // 3. Proyek Kontraktor: 4 KPI Ringkasan Proyek
+        $this->actingAs($owner)
+            ->get(route('project.projects.index'))
+            ->assertStatus(200)
+            ->assertSee('Proyek Aktif')
+            ->assertSee('Total Pagu Anggaran')
+            ->assertSee('Realisasi Material')
+            ->assertSee('Sisa Pagu Berjalan');
+
+        // 4. Payroll & Bonus: Ringkasan 4 kartu gaji & tombol Export Excel
+        $this->actingAs($owner)
+            ->get(route('hr.payroll.index'))
+            ->assertStatus(200)
+            ->assertSee('Total Gaji Pokok')
+            ->assertSee('Total Bonus &amp; Lembur', false)
+            ->assertSee('Total Potongan (Alpha &amp; Bon)', false)
+            ->assertSee('Total Gaji Bersih')
+            ->assertSee('Export Excel (.xlsx)');
+    }
+
+    public function test_catalog_whatsapp_buttons_and_system_settings_toggle(): void
+    {
+        $owner = $this->createStaffUser('owner');
+        $cat = Category::create(['name' => 'Pipa & Fitting WA', 'is_active' => true]);
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Pipa PVC 3 Inch Rucika',
+            'unit' => 'BTG',
+            'purchase_price' => 45000,
+            'selling_price' => 62000,
+            'stock_minimum' => 2,
+            'is_active' => true,
+        ]);
+
+        // 1. Halaman Profil Toko memuat pengaturan WhatsApp Katalog Publik
+        $this->actingAs($owner)
+            ->get(route('setting.store.index'))
+            ->assertStatus(200)
+            ->assertSee('WhatsApp Katalog Publik')
+            ->assertSee('name="catalog_wa_enabled"', false)
+            ->assertSee('name="catalog_wa_number"', false)
+            ->assertSee('name="catalog_wa_greeting"', false);
+
+        // 2. Owner menyimpan nomor WA khusus katalog & pesan pembuka
+        $this->actingAs($owner)
+            ->put(route('setting.store.update'), [
+                'store_name' => 'Sentosa Bangunan',
+                'store_address' => \App\Models\StoreSetting::DEFAULT_ADDRESS,
+                'store_phone' => '081200001111',
+                'catalog_wa_form_present' => '1',
+                'catalog_wa_enabled' => '1',
+                'catalog_wa_number' => '0852-9999-8888',
+                'catalog_wa_greeting' => 'Halo Admin WA Sentosa, mau order:',
+                'show_customer_accounts' => '1',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $setting = \App\Models\StoreSetting::current()->fresh();
+        $this->assertTrue($setting->catalog_wa_enabled);
+        $this->assertSame('6285299998888', $setting->resolvedWhatsappRawNumber());
+
+        // 3. Katalog publik menampilkan tombol WA toko, kartu produk, modal detail & keranjang WA
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertSee('https://wa.me/6285299998888', false)
+            ->assertSee('Tanya Admin / Pesan WA')
+            ->assertSee('Tanya Admin / WA')
+            ->assertSee('Pesan Langsung via WhatsApp')
+            ->assertSee('whatsappCartUrl', false)
+            ->assertSee('whatsappProductUrl', false)
+            ->assertSee('Halo%20Admin%20WA%20Sentosa', false);
+
+        // 4. Saat Owner mematikan tombol WA katalog, tautan WA tidak tampil di katalog
+        $this->actingAs($owner)
+            ->put(route('setting.store.update'), [
+                'store_name' => 'Sentosa Bangunan',
+                'store_address' => \App\Models\StoreSetting::DEFAULT_ADDRESS,
+                'store_phone' => '081200001111',
+                'catalog_wa_form_present' => '1',
+                'show_customer_accounts' => '1',
+            ])
+            ->assertRedirect();
+
+        $this->get(route('catalog.index'))
+            ->assertStatus(200)
+            ->assertDontSee('href="https://wa.me/', false)
+            ->assertDontSee('Tanya Admin / Pesan WA')
+            ->assertDontSee('Pesan Langsung via WhatsApp');
     }
 }

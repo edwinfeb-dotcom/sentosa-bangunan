@@ -11,7 +11,10 @@ use App\Models\CustomerDebtLedger;
 use App\Models\DepositLedger;
 use App\Models\EmployeeDebt;
 use App\Models\Payment;
+use App\Models\PeriodLock;
 use App\Models\Product;
+use App\Models\Project;
+use App\Models\ProjectMaterial;
 use App\Models\Sale;
 use App\Models\StockLedger;
 use App\Models\StoreSetting;
@@ -37,12 +40,19 @@ class PosController extends Controller
         }
         $isFullscreen = (bool) session('pos_fullscreen', false);
 
-        $products = Product::select(['id', 'category_id', 'barcode', 'name', 'unit', 'image', 'selling_price', 'secondary_unit', 'secondary_ratio', 'secondary_price', 'stock_minimum'])
-            ->with('category:id,name')
-            ->withStock()
-            ->where('is_active', true)
+        $soldSub = DB::table('sale_items')
+            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->where('sales.status', 'completed')
+            ->whereColumn('sale_items.product_id', 'products.id')
+            ->selectRaw('COALESCE(SUM(sale_items.qty), 0)');
+
+        $products = $this->basePosProductQuery()
+            ->addSelect(['total_sold' => $soldSub])
+            ->orderByDesc('total_sold')
             ->orderBy('name')
+            ->limit(10)
             ->get();
+        $totalProductsCount = Product::where('is_active', true)->count();
         $categories = Category::select(['id', 'name'])->where('is_active', true)->orderBy('name')->get();
         $wallets = Wallet::select(['id', 'name', 'type', 'account_number', 'account_holder'])->where('is_active', true)->get();
 
@@ -61,7 +71,7 @@ class PosController extends Controller
 
         $expectedCash = $session->opening_balance + $cashSales + $shiftPettyCashNet;
         $employees = User::where('role', 'karyawan')->where('employee_discount', '>', 0)->get();
-        $customers = Customer::select(['id', 'name', 'points', 'deposit_balance', 'debt_balance'])
+        $customers = Customer::select(['id', 'name', 'phone', 'points', 'deposit_balance', 'debt_balance'])
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
@@ -69,15 +79,87 @@ class PosController extends Controller
         $recentSales = Sale::with(['customer', 'payments'])
             ->where('cash_session_id', $session->id)
             ->latest('id')
-            ->take(15)
+            ->take(20)
             ->get();
 
+        $shiftLedgers = CashLedger::with('wallet:id,name')
+            ->where('created_at', '>=', $session->start_time)
+            ->latest('id')
+            ->take(25)
+            ->get();
+        $shiftMutasiCount = CashLedger::where('created_at', '>=', $session->start_time)->count();
+
         $storeSetting = StoreSetting::current();
+        $manualPresets = \App\Models\ManualProduct::where('is_active', true)->orderBy('name')->get();
+        $projects = Project::where('is_active', true)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'customer_id']);
 
         return view('pos.index', compact(
-            'products', 'categories', 'wallets', 'session', 'isFullscreen', 'storeSetting',
-            'idempotencyKey', 'cashSales', 'shiftPettyCashNet', 'expectedCash', 'employees', 'customers', 'recentSales'
+            'products', 'totalProductsCount', 'categories', 'wallets', 'session', 'isFullscreen', 'storeSetting',
+            'idempotencyKey', 'cashSales', 'shiftPettyCashNet', 'expectedCash', 'employees', 'customers',
+            'recentSales', 'shiftLedgers', 'shiftMutasiCount', 'manualPresets', 'projects'
         ));
+    }
+
+    public function searchProducts(Request $request)
+    {
+        $q = trim((string) $request->input('q', ''));
+        $categoryId = $request->input('category_id');
+        $isDefaultTopTen = ($q === '' && ($categoryId === null || $categoryId === ''));
+        $offset = $isDefaultTopTen ? 0 : max(0, (int) $request->input('offset', 0));
+        $limit = min($isDefaultTopTen ? 10 : 60, max(1, (int) $request->input('limit', $isDefaultTopTen ? 10 : 40)));
+
+        $soldSub = DB::table('sale_items')
+            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->where('sales.status', 'completed')
+            ->whereColumn('sale_items.product_id', 'products.id')
+            ->selectRaw('COALESCE(SUM(sale_items.qty), 0)');
+
+        $query = $this->basePosProductQuery()->addSelect(['total_sold' => $soldSub]);
+
+        if ($categoryId !== null && $categoryId !== '') {
+            $query->where('category_id', (int) $categoryId);
+        }
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('barcode', 'like', "%{$q}%");
+            });
+            $query->orderByRaw('CASE WHEN LOWER(barcode) = ? THEN 0 ELSE 1 END', [mb_strtolower($q)]);
+        }
+
+        $query->orderByDesc('total_sold')->orderBy('name');
+
+        if ($isDefaultTopTen) {
+            $products = $query->limit($limit)->get();
+            return response()->json([
+                'products' => $products,
+                'has_more' => false,
+            ]);
+        }
+
+        $rows = $query->skip($offset)
+            ->take($limit + 1)
+            ->get();
+
+        $hasMore = $rows->count() > $limit;
+        $products = $rows->take($limit)->values();
+
+        return response()->json([
+            'products' => $products,
+            'has_more' => $hasMore,
+        ]);
+    }
+
+    private function basePosProductQuery()
+    {
+        return Product::select([
+            'id', 'category_id', 'barcode', 'name', 'unit', 'image',
+            'selling_price', 'secondary_unit', 'secondary_ratio', 'secondary_price', 'stock_minimum',
+        ])
+            ->with('category:id,name')
+            ->withStock()
+            ->where('is_active', true);
     }
 
     public function store(Request $request)
@@ -85,7 +167,11 @@ class PosController extends Controller
         $request->validate([
             'idempotency_key' => 'required|string',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => 'nullable|exists:products,id',
+            'items.*.is_manual' => 'nullable|boolean',
+            'items.*.manual_name' => 'nullable|string|max:255',
+            'items.*.manual_price' => 'nullable|numeric|min:0',
+            'items.*.unit_label' => 'nullable|string|max:50',
             'items.*.qty' => 'required|integer|min:1',
             'items.*.unit_type' => 'nullable|in:primary,secondary',
             'payment_method' => 'required|in:cash,transfer,qris,employee_debt,deposit,customer_debt',
@@ -94,10 +180,21 @@ class PosController extends Controller
             'discount_note' => 'nullable|string|max:120',
             'employee_id' => 'required_if:payment_method,employee_debt|nullable|exists:users,id',
             'customer_id' => 'nullable|exists:customers,id',
+            'customer_name' => 'nullable|string|max:120',
+            'project_id' => 'nullable|exists:projects,id',
+            'project_sub_activity' => 'nullable|string|max:120',
+            'delivery_status' => 'nullable|in:bawa_semua,bawa_sebagian,titip_semua,antar_semua',
             'wallet_id' => 'nullable|exists:wallets,id',
         ], [
             'employee_id.required_if' => 'Pilih karyawan terlebih dahulu untuk metode Potong Gaji.',
         ]);
+
+        if ($activeLock = PeriodLock::activeLockForDate(date('Y-m-d'))) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Periode hari ini sedang dikunci Tutup Buku (' . ($activeLock->reason ?: 'Dikunci Owner') . ').',
+            ], 422);
+        }
 
         if (Sale::where('idempotency_key', $request->idempotency_key)->exists()) {
             return response()->json(['status' => 'error', 'message' => 'Transaksi ini sudah diproses.'], 422);
@@ -113,12 +210,24 @@ class PosController extends Controller
                 $totalBeforeDiscount = 0;
                 $invoiceNumber = DocumentNumber::nextDailyCode(Sale::class, 'invoice_number', 'INV');
 
+                $walkInName = !$request->customer_id && $request->filled('customer_name')
+                    ? trim((string) $request->customer_name)
+                    : null;
+                $projectSubActivity = $request->filled('project_sub_activity')
+                    ? trim((string) $request->project_sub_activity)
+                    : null;
+                $deliveryStatus = $request->input('delivery_status', 'bawa_semua') ?: 'bawa_semua';
+
                 $sale = Sale::create([
                     'invoice_number' => $invoiceNumber,
                     'idempotency_key' => $request->idempotency_key,
                     'cash_session_id' => $session->id,
                     'user_id' => auth()->id(),
                     'customer_id' => $request->customer_id,
+                    'customer_name' => $walkInName !== '' ? $walkInName : null,
+                    'project_id' => $request->project_id ?: null,
+                    'project_sub_activity' => $request->project_id ? ($projectSubActivity !== '' ? $projectSubActivity : 'UMUM') : null,
+                    'delivery_status' => $deliveryStatus,
                     'total_amount' => 0,
                     'discount_amount' => 0,
                     'status' => 'completed',
@@ -128,6 +237,29 @@ class PosController extends Controller
                 $runningStock = [];
 
                 foreach ($request->items as $item) {
+                    $isManual = !empty($item['is_manual']) || empty($item['product_id']);
+                    if ($isManual) {
+                        $manualName = trim((string) ($item['manual_name'] ?? ''));
+                        if ($manualName === '') {
+                            throw new \RuntimeException('Nama barang manual wajib diisi.');
+                        }
+                        $unitPrice = max(0, (float) ($item['manual_price'] ?? 0));
+                        $unitLabel = trim((string) ($item['unit_label'] ?? 'Pcs')) ?: 'Pcs';
+                        $qty = (int) $item['qty'];
+                        $subtotal = $qty * $unitPrice;
+                        $totalBeforeDiscount += $subtotal;
+
+                        $sale->items()->create([
+                            'product_id' => null,
+                            'manual_name' => $manualName,
+                            'qty' => $qty,
+                            'unit_label' => $unitLabel,
+                            'price_snapshot' => $unitPrice,
+                            'subtotal' => $subtotal,
+                        ]);
+                        continue;
+                    }
+
                     $productId = (int) $item['product_id'];
                     if (!isset($lockedProducts[$productId])) {
                         $locked = Product::lockForUpdate()->find($productId);
@@ -180,6 +312,21 @@ class PosController extends Controller
                         'reference_id' => $sale->id,
                         'description' => 'Penjualan Kasir: ' . $sale->invoice_number . ($useSecondary ? " ({$item['qty']} {$unitLabel})" : ''),
                     ]);
+
+                    if ($sale->project_id) {
+                        $subAct = $sale->project_sub_activity ?: 'UMUM';
+                        ProjectMaterial::create([
+                            'project_id' => $sale->project_id,
+                            'product_id' => $product->id,
+                            'user_id' => auth()->id(),
+                            'sub_activity' => $subAct,
+                            'qty' => $stockDeductQty,
+                            'unit_price' => $unitPrice,
+                            'subtotal' => $subtotal,
+                            'used_date' => date('Y-m-d'),
+                            'notes' => "POS {$sale->invoice_number} [{$subAct}]",
+                        ]);
+                    }
                 }
 
                 $discountAmount = 0;
@@ -308,7 +455,7 @@ class PosController extends Controller
 
     public function receipt(Sale $sale)
     {
-        $sale->load(['items.product', 'payments.wallet', 'cashier', 'customer']);
+        $sale->load(['items.product', 'payments.wallet', 'cashier', 'customer', 'project']);
         $storeSetting = StoreSetting::current();
         $thermalPreview = app(EscPosReceiptBuilder::class)->buildSaleReceipt($sale, $storeSetting);
 

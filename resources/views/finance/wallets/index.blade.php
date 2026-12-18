@@ -18,42 +18,60 @@
     </div>
 </div>
 
+@include('partials.management-tabs')
+
 <!-- Total Liquid Balance -->
 <div class="row g-3 mb-4">
     <div class="col-md-5">
-        <div class="stat-card" style="border-left: 4px solid #1E3A8A;">
-            <div class="stat-label">Total Seluruh Saldo Kas & Bank</div>
-            <div class="stat-value fs-4 text-primary">Rp {{ number_format($totalBalance, 0, ',', '.') }}</div>
+        <div class="stat-card d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="stat-label">Total Seluruh Saldo Kas &amp; Bank</div>
+                <div class="stat-value fs-4 text-accent tabular-nums">Rp {{ number_format($totalBalance, 0, ',', '.') }}</div>
+            </div>
+            <div class="stat-icon text-accent"><i class="ph ph-bank" aria-hidden="true"></i></div>
         </div>
     </div>
 </div>
 
 <div class="row g-3">
     @forelse($wallets as $wallet)
+        @php
+            $typeLabel = match($wallet->type) {
+                'cash' => 'Kas Tunai',
+                'bank' => 'Rekening Bank',
+                'ewallet' => 'E-Wallet / QRIS',
+                default => ucfirst($wallet->type),
+            };
+        @endphp
         <div class="col-md-6 col-lg-4">
             <div class="card h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="d-flex justify-content-between align-items-start mb-3">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="stat-icon {{ $wallet->type === 'cash' ? 'bg-success bg-opacity-10 text-success' : 'bg-primary bg-opacity-10 text-primary' }}">
-                                    <i class="ph {{ $wallet->type === 'cash' ? 'ph-money' : 'ph-bank' }}"></i>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <div class="stat-icon flex-shrink-0 {{ $wallet->type === 'cash' ? 'bg-success bg-opacity-10 text-success' : 'bg-light text-dark border' }}">
+                                    <i class="ph {{ $wallet->type === 'cash' ? 'ph-money' : ($wallet->type === 'ewallet' ? 'ph-qr-code' : 'ph-bank') }}"></i>
                                 </div>
-                                <div>
-                                    <h6 class="fw-bold mb-0">{{ $wallet->name }}</h6>
-                                    <small class="text-muted text-uppercase">{{ $wallet->type }} {{ $wallet->account_number ? '• ' . $wallet->account_number : '' }}</small>
+                                <div class="min-w-0">
+                                    <h6 class="fw-bold mb-0 text-truncate">{{ $wallet->name }}</h6>
+                                    <small class="text-muted">{{ $typeLabel }} {{ $wallet->account_number ? '· ' . $wallet->account_number : '' }}</small>
                                 </div>
                             </div>
-                            <span class="badge {{ $wallet->is_active ? 'bg-success bg-opacity-10 text-success' : 'bg-danger bg-opacity-10 text-danger' }}">
-                                {{ $wallet->is_active ? 'Aktif' : 'Nonaktif' }}
-                            </span>
+                            <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                <span class="badge {{ $wallet->is_active ? 'bg-success bg-opacity-10 text-success' : 'bg-danger bg-opacity-10 text-danger' }}">
+                                    {{ $wallet->is_active ? 'Aktif' : 'Nonaktif' }}
+                                </span>
+                                @if($wallet->show_on_catalog)
+                                    <span class="badge bg-info bg-opacity-10 text-info" style="font-size: 0.65rem;">Tampil di Katalog</span>
+                                @endif
+                            </div>
                         </div>
                         <div class="small text-muted">Saldo Saat Ini</div>
-                        <div class="fs-4 fw-bold text-dark mb-3">Rp {{ number_format($wallet->current_balance, 0, ',', '.') }}</div>
+                        <div class="fs-4 fw-bold text-dark tabular-nums mb-3">Rp {{ number_format($wallet->current_balance, 0, ',', '.') }}</div>
                     </div>
 
                     <div class="d-flex justify-content-between align-items-center pt-3 border-top small">
-                        <span class="text-muted">Saldo Awal: Rp {{ number_format($wallet->initial_balance, 0, ',', '.') }}</span>
+                        <span class="text-muted tabular-nums">Saldo Awal: Rp {{ number_format($wallet->initial_balance, 0, ',', '.') }}</span>
                         <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="modal" data-bs-target="#editWalletModal{{ $wallet->id }}">
                             <i class="ph ph-pencil-simple"></i> Edit
                         </button>

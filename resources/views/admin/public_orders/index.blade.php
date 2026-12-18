@@ -40,7 +40,7 @@
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table sb-responsive-table">
                 <thead>
                     <tr>
                         <th>Kode Pesanan</th>
@@ -55,23 +55,23 @@
                 <tbody>
                     @forelse($orders as $order)
                     <tr>
-                        <td>
+                        <td data-label="Kode Pesanan">
                             <div class="fw-bold text-primary">{{ $order->order_code }}</div>
                             <small class="text-muted">{{ $order->created_at->format('d/m/Y H:i') }}</small>
                         </td>
-                        <td>
+                        <td data-label="Pembeli">
                             <div class="fw-semibold text-dark">{{ $order->customer_name }}</div>
                             <small class="text-muted">{{ $order->phone }}</small>
                         </td>
-                        <td>
+                        <td data-label="Pengiriman">
                             @if($order->shipping_method === 'antar')
                                 <span class="badge bg-primary bg-opacity-10 text-primary">Antar</span>
-                                <div class="small text-muted mt-1" style="max-width: 180px;">{{ Str::limit($order->address, 40) }}</div>
+                                <div class="small text-muted mt-1">{{ Str::limit($order->address, 40) }}</div>
                             @else
                                 <span class="badge bg-info bg-opacity-10 text-info">Ambil di Toko</span>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Pembayaran">
                             <div class="d-flex flex-column gap-1 align-items-start">
                                 <span class="badge {{ $order->payment_method === 'cash' ? 'bg-warning bg-opacity-25 text-dark' : ($order->payment_method === 'qris' ? 'bg-primary bg-opacity-10 text-primary' : 'bg-success bg-opacity-10 text-success') }}">
                                     {{ strtoupper($order->payment_method) }}
@@ -86,17 +86,17 @@
                                 @endif
                             </div>
                         </td>
-                        <td class="fw-bold">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
-                        <td>
+                        <td data-label="Total" class="fw-bold">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
+                        <td data-label="Status">
                             <span class="badge {{ $order->status_badge_class }}">{{ $order->status_label }}</span>
                         </td>
-                        <td class="text-end">
-                            <div class="d-inline-flex gap-1 align-items-center">
+                        <td data-label="Aksi" class="text-end">
+                            <div class="sb-row-actions">
                                 @if($order->phone)
                                     @php
                                         $waNum = preg_replace('/[^0-9]/', '', $order->phone);
                                         if (str_starts_with($waNum, '0')) { $waNum = '62' . substr($waNum, 1); }
-                                        $waMsg = rawurlencode("Halo {$order->customer_name}, pesanan Anda {$order->order_code} (Rp " . number_format($order->total_amount, 0, ',', '.') . ") saat ini berstatus: {$order->status_label}. — Sentosa Bangunan");
+                                        $waMsg = rawurlencode("Halo {$order->customer_name}, pesanan Anda {$order->order_code} (Rp " . number_format($order->total_amount, 0, ',', '.') . ") saat ini berstatus: {$order->status_label}. - Sentosa Bangunan");
                                     @endphp
                                     <a href="https://wa.me/{{ $waNum }}?text={{ $waMsg }}" target="_blank" class="btn btn-sm btn-light border text-success" title="Konfirmasi WA Pembeli">
                                         <i class="ph ph-whatsapp-logo"></i>
@@ -122,7 +122,7 @@
                                           data-sb-badge="VERIFIKASI BAYAR"
                                           data-sb-title="Konfirmasi Pembayaran Masuk"
                                           data-sb-btn="Ya, Bayar Masuk"
-                                          data-sb-item="{{ $order->order_code }} — {{ $order->customer_name }}">
+                                          data-sb-item="{{ $order->order_code }} - {{ $order->customer_name }}">
                                         @csrf
                                         <button type="submit" class="btn btn-sm btn-outline-success fw-semibold" title="Konfirmasi Pembayaran Sudah Masuk">
                                             <i class="ph ph-check-square-offset"></i> Bayar Masuk
@@ -176,7 +176,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="7" class="sb-empty-cell text-center py-5 text-muted">
                             <i class="ph ph-globe fs-1 d-block mb-2 opacity-50"></i>
                             Belum ada pesanan online.
                         </td>

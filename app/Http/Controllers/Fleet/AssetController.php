@@ -4,14 +4,20 @@ namespace App\Http\Controllers\Fleet;
 
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
+use App\Models\AssetChecklist;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AssetController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $assets = Asset::latest()->paginate(12);
-        $allAssets = Asset::all();
+        $assets = Asset::withCount('checklists')->latest()->paginate(12);
+        $allAssets = Asset::orderBy('name')->get();
+        $checklists = AssetChecklist::with(['asset', 'user'])
+            ->latest('check_date')
+            ->latest('id')
+            ->paginate(12, ['*'], 'checklist_page');
 
         $summary = [
             'total_acquisition' => $allAssets->sum('purchase_price'),
@@ -20,7 +26,9 @@ class AssetController extends Controller
             'monthly_depreciation' => $allAssets->sum(fn ($a) => $a->monthly_depreciation),
         ];
 
-        return view('fleet.assets.index', compact('assets', 'summary'));
+        $activeTab = $request->get('tab') === 'checklist' ? 'checklist' : 'assets';
+
+        return view('fleet.assets.index', compact('assets', 'allAssets', 'checklists', 'summary', 'activeTab'));
     }
 
     public function create()
@@ -77,5 +85,39 @@ class AssetController extends Controller
     {
         $asset->delete();
         return redirect()->route('fleet.assets.index')->with('success', 'Aset berhasil dihapus.');
+    }
+
+    public function storeChecklist(Request $request)
+    {
+        $request->validate([
+            'asset_id' => 'required|exists:assets,id',
+            'check_date' => 'required|date',
+            'condition_result' => 'required|in:baik,perlu_perbaikan,rusak',
+            'next_check_date' => 'nullable|date|after_or_equal:check_date',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        DB::transaction(function () use ($request) {
+            AssetChecklist::create([
+                'asset_id' => $request->asset_id,
+                'user_id' => auth()->id(),
+                'check_date' => $request->check_date,
+                'condition_result' => $request->condition_result,
+                'next_check_date' => $request->next_check_date,
+                'notes' => $request->notes,
+            ]);
+
+            Asset::where('id', $request->asset_id)->update([
+                'condition' => $request->condition_result,
+            ]);
+        });
+
+        return redirect()->route('fleet.assets.index', ['tab' => 'checklist'])->with('success', 'Checklist rutin aset berhasil dicatat dan kondisi aset diperbarui.');
+    }
+
+    public function destroyChecklist(AssetChecklist $checklist)
+    {
+        $checklist->delete();
+        return redirect()->route('fleet.assets.index', ['tab' => 'checklist'])->with('success', 'Catatan checklist aset berhasil dihapus.');
     }
 }

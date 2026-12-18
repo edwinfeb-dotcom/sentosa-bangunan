@@ -191,7 +191,7 @@
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table sb-responsive-table">
                         <thead>
                             <tr>
                                 <th>No. Invoice</th>
@@ -204,18 +204,18 @@
                         <tbody>
                             @forelse($recentSales as $sale)
                                 <tr>
-                                    <td class="fw-bold text-dark font-monospace">{{ $sale->invoice_number }}</td>
-                                    <td class="text-muted small">{{ $sale->created_at->format('H:i') }}</td>
-                                    <td class="fw-bold">Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</td>
-                                    <td><span class="badge bg-light text-dark border text-uppercase">{{ $sale->payments->first()?->method ?? '-' }}</span></td>
-                                    <td class="text-end">
+                                    <td class="fw-bold text-dark font-monospace" data-label="No. Invoice">{{ $sale->invoice_number }}</td>
+                                    <td class="text-muted small" data-label="Jam">{{ $sale->created_at->format('H:i') }}</td>
+                                    <td class="fw-bold tabular-nums" data-label="Total">Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</td>
+                                    <td data-label="Metode"><span class="badge bg-light text-dark border text-uppercase">{{ $sale->payments->first()?->method ?? '-' }}</span></td>
+                                    <td class="text-end" data-label="Struk">
                                         <a href="{{ route('pos.receipt', $sale->id) }}" class="btn btn-sm btn-light border">
                                             <i class="ph ph-printer"></i> Cetak
                                         </a>
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="text-center py-4 text-muted">Belum ada transaksi hari ini.</td></tr>
+                                <tr><td colspan="5" class="text-center py-4 text-muted sb-empty-cell">Belum ada transaksi hari ini.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
